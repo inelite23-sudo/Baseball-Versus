@@ -38,7 +38,7 @@ A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends
 - `shared/traits.js` the strengths that switch on by situation (inside or outside pitches, runners on base and so on).
 - `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
 - `server/` the web server, match rules and computer opponent. The server decides every outcome.
-- `public/js/` `maps.js` worlds, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `engine.js` camera and drawing, `main.js` screens and controls.
+- `public/js/` `maps.js` worlds, `pets.js` the crowd, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `engine.js` camera and drawing, `main.js` screens and controls.
 - `npm test` runs the rules and network tests. `node test/balance.mjs` prints how each park plays.
 
 Three.js, ws, Big Shoulders and Barlow are bundled under their own open licences.

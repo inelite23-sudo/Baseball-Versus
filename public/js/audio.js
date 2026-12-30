@@ -17,7 +17,10 @@ function hiss(freq, dur, { vol = 0.3, at = 0, q = 0.8, to, type = 'bandpass', a 
   if (!ac) return; const t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
 }
-export function crowd(level) { if (!ac) return; const t = ac.currentTime; crowdGain.gain.cancelScheduledValues(t); crowdGain.gain.setTargetAtTime(0.018 + level * 0.2, t, 0.12); crowdGain.gain.setTargetAtTime(0.018, t + 0.8 + level * 2, 0.9); }
+// a kitten or a puppy somewhere in the stands
+const meow = (at, k) => { tone(620 * k, 980 * k, 0.13, { type: 'triangle', vol: 0.05, at, a: 0.04 }); tone(960 * k, 560 * k, 0.26, { type: 'triangle', vol: 0.05, at: at + 0.12, a: 0.03 }); };
+const yip = (at, k) => { for (const d of [0, 0.17]) { tone(720 * k, 300 * k, 0.09, { type: 'sawtooth', vol: 0.05, at: at + d }); hiss(1300 * k, 0.06, { vol: 0.06, at: at + d }); } };
+export function crowd(level) { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < Math.round(level * 11); i++) (Math.random() < 0.5 ? meow : yip)(0.1 + Math.random() * (0.6 + level * 2), 0.8 + Math.random() * 0.5); crowdGain.gain.cancelScheduledValues(t); crowdGain.gain.setTargetAtTime(0.018 + level * 0.2, t, 0.12); crowdGain.gain.setTargetAtTime(0.018, t + 0.8 + level * 2, 0.9); }
 export const sfx = {
   click: () => tone(620, 880, 0.06, { type: 'triangle', vol: 0.12 }), pick: () => tone(440, 520, 0.05, { type: 'square', vol: 0.05 }),
   whoosh: (mph = 90) => hiss(500 + mph * 8, 0.35, { vol: 0.12, to: 2600, a: 0.12 }), swing: () => hiss(900, 0.17, { vol: 0.24, to: 300, a: 0.05 }),

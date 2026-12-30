@@ -2,13 +2,13 @@
 // Both the server (rules) and the browser (UI + visuals) read this file.
 
 // mult: flight time. window/reach: how forgiving a swing is. brk: pitch break. spread: pitcher's miss.
-// guide: hitters see where the ball will cross and when to swing.
+// guide: hitters see which ninth of the zone the pitch is heading for, until it is thrown, and when to swing.
 import { HITTER_PERKS, PITCHER_PERKS } from './traits.js';
 
 // sweet: how far off centre the release can be and still count as perfect. sweep: seconds for the release marker to cross.
 export const TEMPOS = {
-  rookie: { name: 'Rookie', mult: 2.9, window: 1.9, reach: 1.5, brk: 0.55, spread: 0.7, sweet: 0.2, sweep: 1.05, guide: true, blurb: 'Slow pitches, forgiving swings, and a marker showing where and when to swing.' },
-  pro: { name: 'Pro', mult: 1.95, window: 1.2, reach: 1.12, brk: 0.9, spread: 1, sweet: 0.1, sweep: 0.75, guide: false, blurb: 'Quicker pitches and no marker. You read the ball yourself.' },
+  rookie: { name: 'Rookie', mult: 2.9, window: 1.9, reach: 1.5, brk: 0.55, spread: 0.7, sweet: 0.2, sweep: 1.05, guide: true, blurb: 'Slow pitches, forgiving swings, a hint of which zone the pitch is heading for, and a ring that tells you when to swing.' },
+  pro: { name: 'Pro', mult: 1.95, window: 1.2, reach: 1.12, brk: 0.9, spread: 1, sweet: 0.1, sweep: 0.75, guide: false, blurb: 'Quicker pitches and no hints. You read the ball yourself.' },
   legend: { name: 'Legend', mult: 1.45, window: 1, reach: 1, brk: 1, spread: 1, sweet: 0.05, sweep: 0.58, guide: false, blurb: 'Full speed, full break, tight timing.' },
 };
 export const INNINGS = [1, 3, 5, 9];

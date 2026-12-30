@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MAPS } from '/shared/data.js';
 import { fenceAt, BASES } from '/shared/physics.js';
+import { kitten, puppy, petMaterial, KITTEN_FUR, PUPPY_FUR } from './pets.js';
 
 const C = (h) => new THREE.Color(h);
 const TAU = Math.PI * 2;
@@ -124,13 +125,14 @@ function buildPark(map, th, scene, tick) {
     let ang = Math.abs(a) < Math.abs(b) ? a : b; const end = s * Math.PI;
     while (Math.abs(ang) < Math.PI) { const R = loopRadius(map, ang) + d + 0.7; if (rnd() < 0.8) spots.push([Math.sin(ang) * R, y + 0.42, -Math.cos(ang) * R, ang]); ang += (s * rr(0.75, 1.15)) / R; if (Math.abs(ang) > Math.abs(end)) break; }
   }
-  const fans = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.27, 0.42, 3, 6), new THREE.MeshStandardMaterial({ roughness: 0.7 }), spots.length);
-  const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshStandardMaterial({ roughness: 0.8 }), spots.length), lights = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.035, 0.34, 2, 5), new THREE.MeshBasicMaterial(), spots.length); let nl = 0; const skins = ['#e8bd96', '#a86a42', '#6b452e', '#8fd3c8', '#9f8be8', '#d9a066'].map(C);
-  const cheer = { value: 0.15 }, tt = { value: 0 }, bob = (s) => { s.uniforms.cheer = cheer; s.uniforms.tt = tt; s.vertexShader = 'uniform float cheer,tt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat pz=instanceMatrix[3].x*3.1+instanceMatrix[3].z*1.7;transformed.y+=abs(sin(tt*(5.+fract(pz)*3.)+pz))*cheer*.55;'); };
-  fans.material.onBeforeCompile = bob; lights.material.onBeforeCompile = heads.material.onBeforeCompile = bob;
-  const M = new THREE.Matrix4(), cols = th.fans.map(C), gc = th.fanLights.map((h) => C(h).multiplyScalar(2));
-  spots.forEach((s, i) => { M.makeTranslation(s[0], s[1], s[2]); fans.setMatrixAt(i, M); fans.setColorAt(i, cols[i % cols.length].clone().multiplyScalar(rr(0.5, 1.1))); M.makeTranslation(s[0], s[1] + 0.6, s[2]); heads.setMatrixAt(i, M); heads.setColorAt(i, skins[Math.floor(rnd() * skins.length)]); if (rnd() < 0.22) { M.makeRotationZ(rr(-0.5, 0.5)).setPosition(s[0] + Math.cos(s[3]) * 0.36, s[1] + 0.62, s[2] + Math.sin(s[3]) * 0.36); lights.setMatrixAt(nl, M); lights.setColorAt(nl++, gc[Math.floor(rnd() * gc.length)]); } });
-  lights.count = nl; g.add(fans, heads, lights);
+  const cheer = { value: 0.15 }, tt = { value: 0 }, fur = petMaterial(cheer, tt), kinds = spots.map(() => (rnd() < 0.5 ? 0 : 1)), lights = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.035, 0.34, 2, 5), new THREE.MeshBasicMaterial(), spots.length); let nl = 0;
+  lights.material.onBeforeCompile = (s) => { s.uniforms.cheer = cheer; s.uniforms.tt = tt; s.vertexShader = 'uniform float cheer,tt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat pz=instanceMatrix[3].x*3.1+instanceMatrix[3].z*1.7;transformed.y+=abs(sin(tt*(5.+fract(pz)*3.)+pz))*cheer*.55;'); };
+  const M = new THREE.Matrix4(), gc = th.fanLights.map((h) => C(h).multiplyScalar(2)), pets = [kitten(th.fans[0]), puppy(th.fans[1])].map((geo, k) => new THREE.InstancedMesh(geo, fur, kinds.filter((x) => x === k).length)), at = [0, 0];
+  spots.forEach((s, i) => {
+    const k = kinds[i], n = at[k]++, z = rr(0.88, 1.12), coat = [KITTEN_FUR, PUPPY_FUR][k]; M.makeRotationY(Math.atan2(-s[0], -14 - s[2]) + rr(-0.25, 0.25)).scale(new THREE.Vector3(z, z, z)).setPosition(s[0], s[1] - 0.42, s[2]); pets[k].setMatrixAt(n, M); pets[k].setColorAt(n, C(coat[Math.floor(rnd() * coat.length)]).multiplyScalar(rr(0.85, 1.05)));
+    if (rnd() < 0.16) { M.makeRotationZ(rr(-0.5, 0.5)).setPosition(s[0] + Math.cos(s[3]) * 0.4, s[1] + 0.5, s[2] + Math.sin(s[3]) * 0.4); lights.setMatrixAt(nl, M); lights.setColorAt(nl++, gc[Math.floor(rnd() * gc.length)]); }
+  });
+  lights.count = nl; g.add(...pets, lights);
   tick.push((t, dt) => { tt.value = t; cheer.value += (0.12 - cheer.value) * Math.min(1, dt * 0.5); });
   // light towers
   const lamp = new THREE.MeshBasicMaterial({ color: C(th.lamp).multiplyScalar(3) }), mast = new THREE.MeshStandardMaterial({ color: C(th.wall), metalness: 0.6, roughness: 0.4 });
