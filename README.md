@@ -1,0 +1,40 @@
+# Baseball Versus
+
+A 1v1 online baseball game. One player pitches, the other hits, then you swap. Fielders and runners play on their own.
+
+## Play
+
+Double-click **START GAME.bat**. It starts the game server and opens http://localhost:3000. Keep the black window open while you play.
+
+- **Friend on the same Wi-Fi:** choose *Play a friend* and send them the invite link. If Windows asks, allow Node.js on private networks.
+- **Friend somewhere else:** host the game online (below) and share that address.
+- **Alone:** choose *Practice against the computer*.
+
+## Put it online
+
+`render.yaml` is set up for [Render](https://render.com)'s free plan. Push this folder to a GitHub repository, then in Render choose *New > Blueprint* and pick the repository. Every later push updates the live game. The free server sleeps after 15 quiet minutes, so the first visitor then waits about a minute. Updating or restarting the server ends any match in progress.
+
+Any other host that runs Node 18 or newer also works: start command `node server/index.js`, and it reads `PORT`.
+
+## Controls
+
+| | |
+|---|---|
+| Pitch | `1`–`5` pick a pitch, mouse aims, hold left button and release on the gold arc |
+| Hit | Mouse moves the ring, left click swings, right click is a power swing |
+| Signature | `Q` when the meter is full |
+| Menu | `Esc` |
+
+## House rules
+
+A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends the match. Extra innings start with a runner on second.
+
+## Where things are
+
+- `shared/data.js` pitches, archetypes, maps and looks. Change numbers here to rebalance.
+- `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
+- `server/` the web server, match rules and computer opponent. The server decides every outcome.
+- `public/js/` `maps.js` worlds, `figure.js` athletes, `engine.js` camera and drawing, `main.js` screens and controls.
+- `npm test` runs the rules and network tests. `node test/balance.mjs` prints how each park plays.
+
+Three.js, ws, Big Shoulders and Barlow are bundled under their own open licences.

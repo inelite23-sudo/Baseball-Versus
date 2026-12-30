@@ -1,0 +1,32 @@
+// All sound is synthesised, so there is nothing to download.
+let ac, master, crowdGain, noiseBuf, on = localStorage.getItem('bv-sound') !== 'off';
+export const soundOn = () => on;
+export function toggleSound() { on = !on; localStorage.setItem('bv-sound', on ? 'on' : 'off'); unlock(); if (master) master.gain.setTargetAtTime(on ? 0.55 : 0, ac.currentTime, 0.05); return on; }
+export function unlock() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  ac = new AC(); master = ac.createGain(); master.gain.value = on ? 0.55 : 0; const c = ac.createDynamicsCompressor(); master.connect(c).connect(ac.destination);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = 0.5; crowdGain = ac.createGain(); crowdGain.gain.value = 0.018; n.connect(f).connect(crowdGain).connect(master); n.start();
+}
+function tone(f0, f1, dur, { type = 'sine', vol = 0.3, at = 0, a = 0.004 } = {}) {
+  if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+function hiss(freq, dur, { vol = 0.3, at = 0, q = 0.8, to, type = 'bandpass', a = 0.003 } = {}) {
+  if (!ac) return; const t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
+}
+export function crowd(level) { if (!ac) return; const t = ac.currentTime; crowdGain.gain.cancelScheduledValues(t); crowdGain.gain.setTargetAtTime(0.018 + level * 0.2, t, 0.12); crowdGain.gain.setTargetAtTime(0.018, t + 0.8 + level * 2, 0.9); }
+export const sfx = {
+  click: () => tone(620, 880, 0.06, { type: 'triangle', vol: 0.12 }), pick: () => tone(440, 520, 0.05, { type: 'square', vol: 0.05 }),
+  whoosh: (mph = 90) => hiss(500 + mph * 8, 0.35, { vol: 0.12, to: 2600, a: 0.12 }), swing: () => hiss(900, 0.17, { vol: 0.24, to: 300, a: 0.05 }),
+  mitt: () => { hiss(900, 0.07, { vol: 0.75, type: 'lowpass' }); tone(170, 70, 0.11, { vol: 0.5 }); },
+  crack: (q = 1) => { hiss(2800, 0.05, { vol: 0.8 * q + 0.2, q: 0.6 }); tone(980, 330, 0.07, { type: 'triangle', vol: 0.6 }); tone(210, 90, 0.16, { vol: 0.45 * q }); },
+  strike: () => { tone(300, 220, 0.12, { type: 'sawtooth', vol: 0.12 }); }, ball: () => tone(500, 430, 0.1, { vol: 0.12 }),
+  out: () => [330, 262, 196].forEach((f, i) => tone(f, f * 0.98, 0.2, { type: 'triangle', vol: 0.2, at: i * 0.1 })),
+  hit: () => [392, 494, 587].forEach((f, i) => tone(f, f, 0.18, { type: 'triangle', vol: 0.2, at: i * 0.08 })),
+  hr: () => { [392, 494, 587, 784, 988, 1175].forEach((f, i) => tone(f, f, 0.42, { type: 'square', vol: 0.09, at: i * 0.11 })); for (let i = 0; i < 6; i++) hiss(300, 0.6, { vol: 0.4, at: 1 + i * 0.35, type: 'lowpass', to: 80 }); },
+  arm: () => { tone(200, 1400, 0.5, { type: 'sawtooth', vol: 0.12, a: 0.2 }); tone(800, 1600, 0.4, { vol: 0.12, at: 0.25 }); },
+  start: () => [262, 330, 392, 523, 392, 523].forEach((f, i) => tone(f, f, 0.22, { type: 'square', vol: 0.07, at: i * 0.15 })),
+};

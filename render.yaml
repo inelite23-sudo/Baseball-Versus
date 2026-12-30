@@ -1,0 +1,13 @@
+# Tells render.com how to run the game. Nothing to build: libraries are in the folder.
+services:
+  - type: web
+    name: baseball-versus
+    runtime: node
+    plan: free
+    buildCommand: "true"
+    startCommand: node server/index.js
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "24"

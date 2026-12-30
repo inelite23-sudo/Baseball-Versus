@@ -1,0 +1,140 @@
+// Everything about the game's content lives here: pitches, archetypes, maps, looks.
+// Both the server (rules) and the browser (UI + visuals) read this file.
+
+export const TEMPOS = {
+  rookie: { name: 'Rookie', mult: 2.05, blurb: 'Slower pitches' },
+  pro: { name: 'Pro', mult: 1.7, blurb: 'The standard duel' },
+  legend: { name: 'Legend', mult: 1.4, blurb: 'Blink and you miss it' },
+};
+export const INNINGS = [1, 3, 5, 9];
+
+// arm: metres of break toward the pitcher's throwing side (negative = glove side)
+// rise: metres of vertical break (negative = drops)
+export const PITCHES = {
+  four: { name: 'Four-Seam', short: 'FB', mph: 96, arm: 0.06, rise: 0.12, wild: 0.0, cost: 1.0, color: '#ff5a3c', blurb: 'Pure velocity. Rides high.' },
+  sinker: { name: 'Sinker', short: 'SI', mph: 93, arm: 0.26, rise: -0.24, wild: 0.1, cost: 0.95, color: '#ff9b3d', blurb: 'Runs in and dives. Ground balls.' },
+  cutter: { name: 'Cutter', short: 'CT', mph: 91, arm: -0.2, rise: 0.02, wild: 0.05, cost: 0.95, color: '#ffd23d', blurb: 'Late, short cut off the barrel.' },
+  slider: { name: 'Slider', short: 'SL', mph: 86, arm: -0.46, rise: -0.16, wild: 0.2, cost: 1.0, color: '#c6f24e', blurb: 'Hard sweep to the glove side.' },
+  curve: { name: 'Curveball', short: 'CU', mph: 78, arm: -0.2, rise: -0.72, wild: 0.3, cost: 1.0, color: '#4ee3a0', blurb: 'Falls off the table.' },
+  change: { name: 'Changeup', short: 'CH', mph: 81, arm: 0.2, rise: -0.26, wild: 0.15, cost: 0.8, color: '#4ecbf2', blurb: 'Looks like heat. Is not heat.' },
+  splitter: { name: 'Splitter', short: 'SP', mph: 87, arm: 0.06, rise: -0.5, wild: 0.35, cost: 1.15, color: '#6f8dff', blurb: 'Tumbles at the last instant.' },
+  screw: { name: 'Screwball', short: 'SC', mph: 80, arm: 0.5, rise: -0.3, wild: 0.35, cost: 1.2, color: '#c07bff', blurb: 'Bends the wrong way.' },
+  knuckle: { name: 'Knuckleball', short: 'KN', mph: 69, arm: 0, rise: -0.1, wild: 0.7, cost: 0.5, wobble: 0.24, color: '#ff7bc8', blurb: 'Nobody knows. Not even you.' },
+};
+export const REPERTOIRE_SIZE = 5;
+
+export const P_STATS = { velocity: 'Velocity', control: 'Control', movement: 'Movement', stamina: 'Stamina' };
+export const H_STATS = { contact: 'Contact', power: 'Power', speed: 'Speed', eye: 'Eye' };
+export const BONUS_POINTS = 6;
+export const STAT_CAP = 10;
+
+export const PITCHER_TYPES = {
+  flamethrower: {
+    name: 'Flamethrower', blurb: 'Overpower them. Aim is a suggestion.',
+    stats: { velocity: 8, control: 3, movement: 4, stamina: 5 },
+    sig: { name: 'Solar Flare', blurb: 'Next pitch is 9 mph faster and wrapped in fire.' },
+  },
+  surgeon: {
+    name: 'Surgeon', blurb: 'Lives on the black. Never misses a spot.',
+    stats: { velocity: 4, control: 8, movement: 4, stamina: 4 },
+    sig: { name: 'Laser Guide', blurb: 'Next pitch goes exactly where you aim, and the zone grows.' },
+  },
+  illusionist: {
+    name: 'Illusionist', blurb: 'Deception first. Make them guess.',
+    stats: { velocity: 4, control: 4, movement: 7, stamina: 5 },
+    sig: { name: 'Phantom Ball', blurb: 'Next pitch vanishes for the middle of its flight.' },
+  },
+  bender: {
+    name: 'Gravity Bender', blurb: 'Physics is a negotiation.',
+    stats: { velocity: 5, control: 3, movement: 8, stamina: 4 },
+    sig: { name: 'Wormhole', blurb: 'Next pitch swerves one way, then snaps back the other.' },
+  },
+};
+
+export const HITTER_TYPES = {
+  titan: {
+    name: 'Titan', blurb: 'One swing. One crater.',
+    stats: { contact: 3, power: 9, speed: 3, eye: 5 },
+    sig: { name: 'Meteor Swing', blurb: 'If you connect on the next pitch, it leaves much harder.' },
+  },
+  sharpshooter: {
+    name: 'Sharpshooter', blurb: 'Puts the barrel on anything.',
+    stats: { contact: 8, power: 4, speed: 4, eye: 4 },
+    sig: { name: 'Bullet Time', blurb: 'Next pitch travels a third slower.' },
+  },
+  comet: {
+    name: 'Comet', blurb: 'Turns ground balls into problems.',
+    stats: { contact: 5, power: 3, speed: 9, eye: 3 },
+    sig: { name: 'Warp Legs', blurb: 'Next ball you put in play, you run at warp speed.' },
+  },
+  oracle: {
+    name: 'Oracle', blurb: 'Reads the pitch before you grip it.',
+    stats: { contact: 5, power: 5, speed: 2, eye: 8 },
+    sig: { name: 'Foresight', blurb: 'See exactly where the next pitch will cross the plate.' },
+  },
+};
+
+// g: gravity m/s^2, drag: per metre, fence: metres to centre, legs: fielder speed multiplier,
+// brk: pitch break multiplier, wind: [x, z] m/s^2 push on batted balls (-z = out to centre)
+export const MAPS = {
+  tranquility: { name: 'Tranquility Crown', place: 'The Moon', g: 5.6, drag: 0.0052, fence: 140, wall: 4, legs: 0.92, brk: 0.8, wind: [0, 0], trait: 'Low gravity. Fly balls hang forever, breaking pitches bend less.' },
+  ringside: { name: 'Ringside Park', place: 'Orbit of Saturn', g: 7.6, drag: 0.005, fence: 118, wall: 3.5, legs: 0.97, brk: 1.0, wind: [1.3, 0], trait: 'Ring wind drifts everything toward right field.' },
+  abyss: { name: 'The Abyssal', place: 'Trench of Europa', g: 7.2, drag: 0.0095, fence: 90, wall: 3.5, legs: 0.88, brk: 1.35, wind: [0, 0], trait: 'Heavy water. Short fences and enormous break.' },
+  forge: { name: 'Caldera Forge', place: 'Io, inside the volcano', g: 9.8, drag: 0.0058, fence: 101, wall: 4.5, legs: 1.0, brk: 1.0, wind: [0, -1.4], trait: 'Heat pushes the ball out to centre. Tall wall.' },
+  skyhold: { name: 'Skyhold Gardens', place: 'Above the clouds of Aurelia', g: 9.0, drag: 0.005, fence: 107, wall: 2.5, legs: 1.05, brk: 0.95, wind: [0, 0], trait: 'Thin air and quick outfielders. Fair and beautiful.' },
+  horizon: { name: 'Event Horizon', place: 'The last ballpark', g: 9.2, drag: 0.0052, fence: 114, wall: 3.5, legs: 1.04, brk: 1.2, wind: [0, -2.4], trait: 'The black hole pulls every fly ball toward it.' },
+};
+
+export const BODIES = {
+  human: { name: 'Human' }, android: { name: 'Android' }, crystal: { name: 'Crystalline' }, void: { name: 'Voidborn' },
+};
+export const HELMETS = { cap: { name: 'Ballcap' }, visor: { name: 'Star Visor' }, horns: { name: 'Horned' }, halo: { name: 'Halo' }, fin: { name: 'Finned' } };
+export const BATS = { ash: { name: 'Classic Ash' }, neon: { name: 'Neon Tube' }, obsidian: { name: 'Obsidian' }, plasma: { name: 'Plasma Core' } };
+export const SKINS = ['#f6d2b3', '#d9a066', '#a8683c', '#6b3f26', '#8fd3c8', '#9f8be8', '#e8879b', '#b9c4cf'];
+export const COLORS = ['#e8432e', '#f28c28', '#f5c518', '#58b84a', '#1fa79b', '#2f6fe0', '#5b3fd1', '#c23a9b', '#f1e9d8', '#8d99a6', '#1d2333'];
+
+export const DEFAULT_PROFILE = {
+  name: 'Rookie',
+  look: { body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: COLORS[0], secondary: COLORS[8], glow: '#58e0ff', number: 23, throws: 'R', bats: 'R' },
+  pitcher: { type: 'flamethrower', bonus: { velocity: 0, control: 3, movement: 2, stamina: 1 }, pitches: ['four', 'slider', 'curve', 'change', 'sinker'] },
+  hitter: { type: 'sharpshooter', bonus: { contact: 1, power: 3, speed: 1, eye: 1 } },
+};
+
+export function statsFor(types, part) {
+  const base = types[part.type].stats, out = {};
+  for (const k in base) out[k] = Math.min(STAT_CAP, base[k] + (part.bonus[k] || 0));
+  return out;
+}
+
+// Never trust a profile: rebuild it from known-good values.
+const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
+const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+function cleanPart(types, part, def) {
+  const type = own(types, part?.type) ? part.type : def.type;
+  const bonus = {}; let left = BONUS_POINTS;
+  for (const k in types[type].stats) {
+    const n = Math.max(0, Math.min(left, STAT_CAP - types[type].stats[k], Math.floor(Number(part?.bonus?.[k]) || 0)));
+    bonus[k] = n; left -= n;
+  }
+  return { type, bonus };
+}
+export function cleanProfile(p) {
+  const d = DEFAULT_PROFILE, l = p?.look || {};
+  const name = String(p?.name ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, 14) || d.name;
+  const pitcher = cleanPart(PITCHER_TYPES, p?.pitcher, d.pitcher);
+  const picks = Array.isArray(p?.pitcher?.pitches) ? [...new Set(p.pitcher.pitches)].filter((k) => own(PITCHES, k)) : [];
+  for (const k of [...d.pitcher.pitches, ...Object.keys(PITCHES)]) if (picks.length < REPERTOIRE_SIZE && !picks.includes(k)) picks.push(k);
+  pitcher.pitches = picks.slice(0, REPERTOIRE_SIZE);
+  return {
+    name,
+    look: {
+      body: own(BODIES, l.body) ? l.body : d.look.body,
+      helmet: own(HELMETS, l.helmet) ? l.helmet : d.look.helmet,
+      bat: own(BATS, l.bat) ? l.bat : d.look.bat,
+      skin: hex(l.skin, d.look.skin), primary: hex(l.primary, d.look.primary), secondary: hex(l.secondary, d.look.secondary), glow: hex(l.glow, d.look.glow),
+      number: Math.max(0, Math.min(99, Math.floor(Number(l.number ?? d.look.number)) || 0)),
+      throws: l.throws === 'L' ? 'L' : 'R', bats: l.bats === 'L' ? 'L' : 'R',
+    },
+    pitcher, hitter: cleanPart(HITTER_TYPES, p?.hitter, d.hitter),
+  };
+}

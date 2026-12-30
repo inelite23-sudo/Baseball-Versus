@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { WebSocket } from '../server/vendor/ws/wrapper.mjs';
+import { createGame } from '../server/index.js';
+import { Room } from '../server/room.js';
+import { makeBot } from '../server/bot.js';
+import { cleanProfile, BONUS_POINTS, PITCHES, MAPS, statsFor, PITCHER_TYPES } from '../shared/data.js';
+import { advance, walk, buildPitch, pitchPos, resolveSwing, SWING_LEAD } from '../shared/physics.js';
+
+test('hostile profiles are rebuilt from safe values', () => {
+  const p = cleanProfile({ name: '<img src=x onerror=1>'.repeat(9), look: { body: '__proto__', skin: 'url(x)', number: 1e9 }, pitcher: { type: 'constructor', bonus: { velocity: 99, control: 99 }, pitches: ['four', 'four', 'nope'] }, hitter: null });
+  assert.ok(p.name.length <= 14 && !/[<>]/.test(p.name));
+  assert.equal(p.look.body, 'human'); assert.equal(p.look.number, 99);
+  assert.equal(p.pitcher.pitches.length, 5); assert.equal(new Set(p.pitcher.pitches).size, 5);
+  assert.ok(Object.values(p.pitcher.bonus).reduce((a, b) => a + b, 0) <= BONUS_POINTS);
+  assert.doesNotThrow(() => cleanProfile(undefined));
+});
+test('every pitch lands on its target', () => {
+  for (const type in PITCHES) for (const sig of [null, 'bender', 'illusionist']) {
+    const p = buildPitch({ type, x: 0.1, y: 0.8, charge: 0.85, stats: statsFor(PITCHER_TYPES, { type: 'surgeon', bonus: {} }), stamina: 100, hand: 'R', map: MAPS.abyss, tempo: 1.7, sig }, Math.random);
+    const [x, y, z] = pitchPos(p, p.T);
+    assert.ok(Math.abs(x - p.target[0]) < 1e-6 && Math.abs(y - p.target[1]) < 1e-6 && Math.abs(z) < 1e-6, type);
+  }
+});
+test('early swings pull the ball, on both sides of the plate', () => {
+  const avg = (bats, off) => { let s = 0; for (let i = 0; i < 300; i++) s += resolveSwing({ pitch: { T: 0.7, mph: 90, target: [0, 0.85] }, t: 0.7 - SWING_LEAD + off, x: 0, y: 0.85, stats: { contact: 6, power: 5 }, bats }, Math.random).phi; return s / 300; };
+  assert.ok(avg('R', -0.05) < -10 && avg('R', 0.05) > 10 && avg('L', -0.05) > 10);
+});
+test('runners', () => {
+  assert.equal(walk([true, true, true]).runs, 1);
+  assert.deepEqual(walk([false, true, false]).bases, [true, true, false]);
+  assert.equal(advance({ result: 'HR', bases: 4 }, [true, true, true], 0, 5).runs, 4);
+  assert.equal(advance({ result: 'DP', ground: true }, [true, false, true], 1, 5).runs, 0, 'no run on an inning-ending double play');
+  const dp = advance({ result: 'DP', ground: true }, [true, false, true], 0, 5); assert.equal(dp.outs, 2); assert.equal(dp.runs, 1);
+  const sf = advance({ result: 'OUT', sacFly: true }, [true, false, true], 1, 5); assert.equal(sf.runs, 1); assert.deepEqual(sf.bases, [true, false, false]);
+});
+test('bots can finish many full matches with legal states', async () => {
+  const runs = [];
+  await Promise.all(Array.from({ length: 24 }, (_, n) => new Promise((done, fail) => {
+    const speed = 150, room = new Room('T' + n, { speed }); let last = null;
+    const a = makeBot(room, speed), b = makeBot(room, speed), send = a.conn.send;
+    a.conn.send = (m) => {
+      try {
+        const s = m.state;
+        if (s) { assert.ok(s.outs >= 0 && s.outs <= 3 && s.balls < 4 && s.strikes < 3); if (last) assert.ok(s.score[0] >= last[0] && s.score[1] >= last[1]); last = s.score;
+          for (const i of [0, 1]) assert.equal(s.frames[i].reduce((x, y) => x + (y || 0), 0), s.score[i], 'line score adds up'); }
+        if (m.type === 'over') { runs.push(s.score[0] + s.score[1]); if (m.winner >= 0) assert.ok(s.score[m.winner] > s.score[1 - m.winner]); room.close(); done(); }
+      } catch (e) { room.close(); fail(e); }
+      send(m);
+    };
+    room.settings.map = Object.keys(MAPS)[n % 6];
+    room.join(a.conn, a.profile, 'x'); room.join(b.conn, b.profile, 'y');
+  })));
+  console.log('runs per 3-inning match:', runs.join(' '));
+});
+test('two browsers over the network: join, play, drop, rejoin, forfeit', async () => {
+  const g = await createGame({ port: 0, speed: 40 });
+  const client = () => new Promise((ok) => {
+    const ws = new WebSocket(`ws://localhost:${g.port}`), log = [], waits = [];
+    const c = { ws, log, say: (m) => ws.send(JSON.stringify(m)), next: (type) => new Promise((r, no) => { const i = log.findIndex((m) => m.type === type); if (i >= 0) return r(log.splice(i, 1)[0]); const t = setTimeout(() => no(new Error('no ' + type)), 5000); waits.push({ type, r: (m) => { clearTimeout(t); r(m); } }); }) };
+    ws.on('message', (d) => { const m = JSON.parse(d), i = waits.findIndex((w) => w.type === m.type); if (i >= 0) waits.splice(i, 1)[0].r(m); else log.push(m); });
+    ws.on('open', () => ok(c));
+  });
+  try {
+    const a = await client(), b = await client(), x = await client();
+    a.say({ type: 'create' }); const { code } = await a.next('joined');
+    b.say({ type: 'join', code: code.toLowerCase() }); const { token } = await b.next('joined');
+    x.say({ type: 'join', code }); assert.match((await x.next('error')).text, /two players/);
+    a.say({ type: 'settings', map: 'forge', innings: 1, tempo: 'legend' });
+    b.say({ type: 'settings', map: 'abyss' }); // guests cannot change settings
+    a.say({ type: 'ready', ready: true }); await new Promise((r) => setTimeout(r, 30)); b.say({ type: 'ready', ready: true });
+    const s = await a.next('start'); assert.equal(s.settings.map, 'forge'); assert.equal(s.you, 0);
+    await a.next('await');
+    b.say({ type: 'pitch', pitch: 'four', x: 0, y: 0.8, charge: 0.85 }); // the hitter cannot pitch
+    a.say({ type: 'pitch', pitch: 'four', x: 0, y: 0.8, charge: 0.85 });
+    const p = await b.next('pitch'); assert.equal(p.id, 1);
+    a.say({ type: 'swing', id: 1, t: 0.5, x: 0, y: 0.8 }); // nor can the pitcher swing
+    b.say({ type: 'take', id: 1 }); assert.equal((await a.next('result')).swing, null);
+    b.ws.terminate(); assert.equal((await a.next('peer')).online, false);
+    const b2 = await client(); b2.say({ type: 'rejoin', code, token }); assert.equal((await b2.next('start')).resumed, true);
+    assert.equal((await a.next('peer')).online, true);
+    b2.say({ type: 'leave' }); const over = await a.next('over'); assert.equal(over.winner, 0); assert.equal(over.why, 'forfeit');
+    const res = await fetch(`http://localhost:${g.port}/..%2fpackage.json`); assert.equal(res.status, 404);
+  } finally { g.stop(); }
+});

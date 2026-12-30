@@ -1,0 +1,13 @@
+{
+  "name": "baseball-versus",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Online 1v1 baseball: one player pitches, one player hits, on other worlds.",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/game.test.js"
+  },
+  "engines": { "node": ">=18" }
+}
