@@ -1,6 +1,6 @@
 // Screens, controls and the connection. Drawing the world is engine.js; the rules live on the server.
 import { Engine } from './engine.js';
-import { sfx, crowd, unlock, toggleSound, soundOn } from './audio.js';
+import { sfx, crowd, unlock, toggleSound, soundOn, toggleMusic, musicPlaying, setMood } from './audio.js';
 import * as D from '/shared/data.js';
 import * as T from '/shared/traits.js';
 import * as K from '/shared/parks.js';
@@ -126,10 +126,15 @@ function home() {
     h('div.foot', {}, h('button.btn.bare', { onclick: help }, 'How to play'), settingsButtons())));
 }
 function settingsButtons() {
-  const s = h('button.btn.bare', { onclick: () => { toggleSound(); s.textContent = `Sound: ${soundOn() ? 'on' : 'off'}`; } }, `Sound: ${soundOn() ? 'on' : 'off'}`);
+  const label = () => { s.textContent = `Sound: ${soundOn() ? 'on' : 'off'}`; mu.textContent = `Music: ${musicPlaying() ? 'on' : 'off'}`; }, s = h('button.btn.bare', { onclick: () => { toggleSound(); label(); } }), mu = h('button.btn.bare', { onclick: () => { toggleMusic(); label(); } }); label();
   const full = touch() && document.fullscreenEnabled && h('button.btn.bare', { onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) }, 'Full screen');
-  const q = h('button.btn.bare', { onclick: () => { const L = ['low', 'medium', 'high']; engine.setQuality(L[(L.indexOf(engine.quality) + 1) % 3]); q.textContent = `Graphics: ${engine.quality}`; } }, `Graphics: ${engine.quality}`); return [s, q, full];
+  const q = h('button.btn.bare', { onclick: () => { const L = ['low', 'medium', 'high']; engine.setQuality(L[(L.indexOf(engine.quality) + 1) % 3]); q.textContent = `Graphics: ${engine.quality}`; } }, `Graphics: ${engine.quality}`); return [s, mu, q, full];
 }
+// the music follows the match: hushed for the pitch, dark when it matters, wide open for a home run
+setInterval(() => {
+  const s = G?.state, r = G?.res; if (!s) return setMood('menu');
+  setMood(G.phase === 'over' || (G.phase === 'result' && G.shown && r?.play?.result === 'HR') ? 'party' : ['charge', 'brawl'].includes(G.phase) ? 'fight' : G.phase === 'flight' ? 'flight' : G.phase === 'await' && (s.strikes === 2 || s.balls === 3 || s.bases.every(Boolean)) ? 'tense' : 'play');
+}, 100);
 function openModal(...kids) { modal.replaceChildren(h('div.box', {}, ...kids)); modal.hidden = false; modal.querySelector('button')?.focus(); }
 const closeModal = () => { modal.hidden = true; };
 function help() {

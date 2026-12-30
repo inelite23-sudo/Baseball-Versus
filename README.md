@@ -45,7 +45,7 @@ A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends
 - `shared/traits.js` the strengths that switch on by situation (inside or outside pitches, runners on base and so on).
 - `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
 - `server/` the web server, match rules and computer opponent. The server decides every outcome.
-- `public/js/` `maps.js` the ballpark and the first six worlds, `scenery.js` the newer parks, weather and ball designs, `pets.js` the crowd, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `engine.js` camera and drawing, `main.js` screens and controls.
+- `public/js/` `maps.js` the ballpark and the first six worlds, `scenery.js` the newer parks, weather and ball designs, `pets.js` the crowd, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `music.js` the house track, `audio.js` every other sound, `engine.js` camera and drawing, `main.js` screens and controls.
 - A pitch mix is three to seven pitches plus focus points (`cleanMix`, `focusMods` and `MIXES` in `shared/data.js`). Saved mixes stay in the player's browser.
 - Online matches start on Pro; practice starts on Rookie. Difficulty numbers live in `TEMPOS` in `shared/data.js`.
 - Swings are graded on timing and contact. Perfect on both is a Perfect Perfect (`resolveSwing` in `shared/physics.js`). Perfect pitches and strikes on the edge make hitting harder and build energy (`server/room.js`).
