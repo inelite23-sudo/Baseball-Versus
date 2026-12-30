@@ -2,7 +2,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,14 @@ export function lanAddresses() {
   return Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal && !n.address.startsWith('169.254.')).map((n) => n.address);
 }
 
+// A fingerprint of the rules on disk. If it stops matching the one taken at start-up, this server is out of date.
+async function rules() {
+  const sum = createHash('sha1');
+  for (const dir of ['server', 'shared']) for (const f of (await readdir(path.join(ROOT, dir))).filter((n) => n.endsWith('.js')).sort()) sum.update(await readFile(path.join(ROOT, dir, f)));
+  return sum.digest('hex');
+}
+const started = rules().catch(() => null);
+
 export function createGame({ port = 3000, speed = 1 } = {}) {
   const rooms = new Map(); let waiting = null;
   const server = http.createServer(async (req, res) => {
@@ -36,7 +44,7 @@ export function createGame({ port = 3000, speed = 1 } = {}) {
     if (p === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
     if (p === '/info') {
       const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ lan: local ? lanAddresses() : [], port: server.address().port })); return;
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ lan: local ? lanAddresses() : [], port: server.address().port, stale: (await started) !== (await rules().catch(() => null)) })); return;
     }
     if (p === '/') p = '/index.html';
     const base = p.startsWith('/shared/') ? ROOT : path.join(ROOT, 'public'), file = path.join(base, p);

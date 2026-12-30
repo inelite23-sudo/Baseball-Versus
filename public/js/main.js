@@ -152,7 +152,9 @@ function locker(t = tab) {
     h('div.tabs', { role: 'tablist' }, [['look', 'Look'], ['pitcher', 'Pitcher'], ['hitter', 'Hitter'], ['dance', 'Celebration']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(t === id), onclick: () => locker(id) }, n))), h('div.scroll', {}, body)));
   if (same) ui.querySelector('.scroll').scrollTop = top;
 }
-let lan = null; fetch('/info').then((r) => r.json()).then((i) => { const a = i.lan.find((x) => x.startsWith('192.168.')) || i.lan[0]; if (a) lan = `http://${a}:${i.port}`; if (screen === 'lobby') showLobby(); }).catch(() => {});
+// The game window keeps the rules it started with, so say so when the files have moved on without it.
+function outdated() { if (document.querySelector('.stale')) return; const local = /^(localhost|127\.|10\.|192\.168\.)/.test(location.hostname); document.body.append(h('div.stale', { role: 'alert' }, h('b', {}, 'The game was updated. '), local ? 'Close the black START GAME window, open START GAME again, then refresh this page.' : 'Refresh this page.')); }
+let lan = null; fetch('/info').then((r) => r.json()).then((i) => { if (i.stale !== false) outdated(); const a = i.lan.find((x) => x.startsWith('192.168.')) || i.lan[0]; if (a) lan = `http://${a}:${i.port}`; if (screen === 'lobby') showLobby(); }).catch(() => {});
 function showLobby() {
   if (screen === 'locker' && ui.querySelector('.locker') && document.activeElement?.closest?.('.locker')) return; screen = 'lobby'; hud.hidden = true; modal.hidden = true;
   const m = lobby, host = m.you === 0, me = m.players[m.you], S = m.settings, local = ['localhost', '127.0.0.1'].includes(location.hostname), link = `${local && lan ? lan : location.origin}/?join=${m.code}`, full = m.players[0] && m.players[1];
@@ -214,7 +216,7 @@ function startCharge(now) { if (canAct() && G.phase === 'await' && pitching() &&
 const mySweet = () => sweetSpot(D.statsFor(D.PITCHER_TYPES, G.players[G.you].pitcher, G.players[G.you].look.build), D.TEMPOS[G.settings.tempo]);
 const marker = (now) => { const u = (now - G.sweep) / D.TEMPOS[G.settings.tempo].sweep; return u < 1 ? -1 + 2 * u : 3 - 2 * u; };
 function lock(now) { if (!G || G.power == null || G.phase !== 'await') return; const acc = clamp(marker(now), -1, 1), good = Math.abs(acc) <= mySweet(); sfx.lock(good); send({ type: 'pitch', pitch: G.players[G.you].pitcher.pitches[G.pick], x: G.aim[0], y: G.aim[1], charge: G.power, acc }); G.power = null; G.phase = 'sent'; G.locked = { acc, good, at: now }; renderHud(); }
-function release(now) { if (!G || G.charge == null) return; const c = clamp((now - G.charge) * RATE, 0, 1); G.charge = null; if (c < 0.12 || G.phase !== 'await') return; G.power = c; G.sweep = now + 0.12; renderHud(); }
+function release(now) { if (!G || G.charge == null) return; const c = clamp((now - G.charge) * RATE, 0, 1); G.charge = null; if (c < 0.12 || G.phase !== 'await') return; G.power = c; G.sweep = now; renderHud(); }
 function swing(now, power) { if (!canAct() || G.phase !== 'flight' || pitching() || G.swung) return; const t = now - engine.p.t0; if (t < 0 || t > G.pitch.pitch.T + 0.12) return; G.swung = true; send({ type: 'swing', id: G.pitch.id, t, x: G.aim[0], y: G.aim[1], power }); engine.doSwing(t, G.aim[0], G.aim[1], power); }
 view.addEventListener('pointerdown', (e) => { mouse[0] = e.clientX; mouse[1] = e.clientY; if (!G) return; if (G.phase === 'brawl') return punch(e.button === 2 ? 'hook' : 'jab'); if (G.power == null) updateAim(); const n = stamp(e); if (pitching()) { if (e.button === 0) startCharge(n); } else swing(n, e.button === 2 || e.shiftKey); });
 addEventListener('pointerup', (e) => { if (e.button === 0) release(stamp(e)); });
@@ -245,20 +247,23 @@ function drawOver(now) {
     const pp = prof.pitcher, st = D.statsFor(D.PITCHER_TYPES, pp, prof.look.build), bk = breakOf(pp.pitches[G.pick], st, D.MAPS[G.settings.map], D.TEMPOS[G.settings.tempo], pp.slot, prof.look.throws); cx.fillStyle = c; // which way it will move
     for (let i = 1; i <= 7; i++) { const q = i / 8, [a, b] = S(G.aim[0] - bk[0] * q ** 1.6, G.aim[1] - bk[1] * q ** 1.6 + 0.0); cx.globalAlpha = 0.9 - q * 0.75; cx.beginPath(); cx.arc(a, b, 4.5 - q * 2.5, 0, 7); cx.fill(); } cx.globalAlpha = 1;
     if (ch >= 1) release(now);
-    if (G.power != null) { const m = marker(now); drawRelease(ax, ay, m, null); if (m <= -1 && now > G.sweep + 0.3) lock(now); }
+    if (G.power == null) drawRelease(-1, null); else { const m = marker(now); drawRelease(m, null); if (m <= -1 && now > G.sweep + 0.3) lock(now); }
   }
-  if (P && G.locked && now - G.locked.at < 0.9 && G.phase !== 'await') drawRelease(ax, ay, G.locked.acc, G.locked);
-  if (!P && ['await', 'flight'].includes(G.phase)) {
-    const st = D.statsFor(D.HITTER_TYPES, prof.hitter, prof.look.build), ez = D.TEMPOS[G.settings.tempo], hm = T.hitterMods(D.HITTER_TYPES[prof.hitter.type], prof.hitter.perk, T.situation(G.state, G.players, G.settings.innings), { sure: true, sig: pk?.sigH }), grow = hm.reach * (pk?.sigH === 'slicer' ? 1.4 : 1) * (pk?.sigP === 'intimidator' ? 0.75 : 1), r = swingRadius(st, false, ez) * unit * grow, q = swingRadius(st, true, ez) * unit * grow; cx.lineWidth = 3; cx.strokeStyle = G.swung ? '#ffc44d' : prof.look.glow; cx.beginPath(); cx.ellipse(ax, ay, r * 1.45, r, 0, 0, 7); cx.stroke(); cx.lineWidth = 1.5; cx.globalAlpha = 0.55; cx.beginPath(); cx.ellipse(ax, ay, q * 1.45, q, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ax, ay, 3, 0, 7); cx.fill();
+  if (P && G.locked && now - G.locked.at < 1.4 && G.phase !== 'await') drawRelease(G.locked.acc, G.locked);
+  if (!P && ['await', 'flight', 'result'].includes(G.phase)) {
+    const st = D.statsFor(D.HITTER_TYPES, prof.hitter, prof.look.build), ez = D.TEMPOS[G.settings.tempo], hm = T.hitterMods(D.HITTER_TYPES[prof.hitter.type], prof.hitter.perk, T.situation(G.state, G.players, G.settings.innings), { sure: true, sig: pk?.sigH }), grow = hm.reach * (pk?.sigH === 'slicer' ? 1.4 : 1) * (pk?.sigP === 'intimidator' ? 0.75 : 1), r = swingRadius(st, false, ez) * unit * grow, q = swingRadius(st, true, ez) * unit * grow; cx.lineWidth = 8; cx.strokeStyle = 'rgba(20,17,31,.55)'; cx.beginPath(); cx.ellipse(ax, ay, r * 1.45, r, 0, 0, 7); cx.stroke(); cx.lineWidth = 4; cx.strokeStyle = G.swung ? '#ffc44d' : prof.look.glow; cx.stroke(); cx.lineWidth = 1.5; cx.globalAlpha = 0.55; cx.beginPath(); cx.ellipse(ax, ay, q * 1.45, q, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ax, ay, 3, 0, 7); cx.fill();
     if (pk && pk.foresight && pt > 0 && G.phase === 'flight') { const [a, b] = S(...pk.pitch.target); cx.strokeStyle = '#ffc44d'; cx.lineWidth = 3; cx.setLineDash([6, 5]); cx.beginPath(); cx.arc(a, b, unit * 0.075, 0, 7); cx.stroke(); cx.setLineDash([]);
       const left = pk.pitch.T - SWING_LEAD - pt; if (ez.guide && !G.swung) { const now_ = Math.abs(left) < 0.09; cx.strokeStyle = now_ ? '#6fe08c' : '#ffc44d'; cx.lineWidth = now_ ? 7 : 4; cx.beginPath(); cx.arc(a, b, unit * (0.075 + 0.36 * clamp(left / (pk.pitch.T * 0.8), 0, 1)), 0, 7); cx.stroke(); if (now_) { cx.font = '900 34px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = '#6fe08c'; cx.fillText('SWING', a, b + unit * 0.2); } } }
     if (pk && G.phase === 'flight' && pt / pk.pitch.T > pk.read) { cx.font = '900 26px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = D.PITCHES[pk.pitch.type].color; cx.fillText(D.PITCHES[pk.pitch.type].name.toUpperCase(), (x0 + x1) / 2, y0 - 22); }
   }
 }
 
-function drawRelease(x, y, m, done) {
-  const w = 120, s = mySweet() * w, Y = y + 62; cx.fillStyle = 'rgba(20,17,31,.88)'; cx.fillRect(x - w - 6, Y - 12, w * 2 + 12, 24); cx.fillStyle = '#ff5436'; cx.fillRect(x - w, Y - 6, w * 2, 12); cx.fillStyle = '#ffc44d'; cx.fillRect(x - s * 2.4, Y - 6, s * 4.8, 12); cx.fillStyle = '#6fe08c'; cx.fillRect(x - s, Y - 6, s * 2, 12);
-  cx.fillStyle = '#fff'; cx.fillRect(x + clamp(m, -1, 1) * w - 3, Y - 16, 6, 32); cx.font = '900 18px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = done ? (done.good ? '#6fe08c' : '#ffc44d') : '#f6ecd8'; cx.fillText(done ? (done.good ? 'PERFECT RELEASE' : done.acc < 0 ? 'EARLY, IT WILL SAIL' : 'LATE, IT WILL DIVE') : 'RELEASE', x, Y + 34);
+// The release slider. It is on screen the whole time you pitch: dim while you build power, bright once the marker is moving.
+function drawRelease(m, done) {
+  const live = done || G.power != null, x = innerWidth / 2, w = Math.min(190, innerWidth * 0.16), s = mySweet() * w, Y = innerHeight - 128, bar = (c, a) => { cx.fillStyle = c; cx.fillRect(x - a, Y - 11, a * 2, 22); };
+  cx.fillStyle = '#14111f'; cx.fillRect(x - w - 12, Y - 50, w * 2 + 24, 74); cx.globalAlpha = live ? 1 : 0.5; bar('#ff5436', w); bar('#ffc44d', Math.min(w, s * 2.4)); bar('#6fe08c', s); cx.globalAlpha = 1;
+  const X = x + clamp(m, -1, 1) * w; cx.fillStyle = '#14111f'; cx.fillRect(X - 6, Y - 18, 12, 36); cx.fillStyle = '#fff'; cx.fillRect(X - 4, Y - 16, 8, 32);
+  cx.font = '900 24px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = done ? (done.good ? '#6fe08c' : '#ffc44d') : live ? '#fff' : '#b9adc4'; cx.fillText(done ? (done.good ? 'PERFECT RELEASE' : done.acc < 0 ? 'EARLY, IT WILL SAIL' : 'LATE, IT WILL DIVE') : live ? 'CLICK ON GREEN' : 'RELEASE', x, Y - 24);
 }
 
 // ---------- loop ----------

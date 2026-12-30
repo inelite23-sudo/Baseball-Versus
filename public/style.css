@@ -121,3 +121,5 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 .fight .keys{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:94vw}.fight .keys span{background:var(--ink);padding:9px 14px;border-radius:3px;font-size:16px}.fight .keys kbd{color:var(--gold);font:700 16px var(--body,inherit);margin-right:8px}
 #hud:has(.fight) .bug,#hud:has(.fight) .last,#hud:has(.fight) .traits,#hud:has(.fight) .role{display:none}
 #hud:has(.fight) .power{display:none}
+.stale{position:fixed;z-index:60;bottom:0;left:0;right:0;background:var(--gold);color:#14111f;padding:14px 20px;text-align:center;font-size:19px}
+.arsenal button[aria-pressed=true]{box-shadow:0 0 0 3px var(--gold);transform:translateX(8px)}
