@@ -86,7 +86,7 @@ export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig, ease = {
   return { ...info, contact: true, foul, q, ev, la: clamp(la, -25, 82), phi: foul && Math.abs(phi) <= 45 ? 180 - phi : phi };
 }
 
-export const fenceAt = (map, phi) => map.fence * (0.86 + 0.14 * Math.cos(2 * phi)); // phi in radians
+export const fenceAt = (map, phi) => map.fence * (0.86 + 0.14 * Math.cos(2 * phi)) * (1 + (map.skew || 0) * Math.sin(phi)); // phi in radians, negative toward left field. skew above 0 shortens left and deepens right
 
 export function simulateHit(hit, map) {
   const DT = 1 / 60, la = (hit.la * Math.PI) / 180, ph = (hit.phi * Math.PI) / 180;
@@ -126,12 +126,12 @@ export function simulateHit(hit, map) {
 
 // ---------- fielding ----------
 export function fielderSpots(map) {
-  const k = map.fence / 116;
+  const k = map.fence / 116, L = 1 - (map.skew || 0) * 0.45, R = 2 - L;
   return [
     { pos: 'P', x: 0, z: -17.2, v: 2.6, react: 0.6 }, { pos: 'C', x: 0, z: 1.7, v: 3.5, react: 0.8 },
     { pos: '1B', x: 16.5, z: -26, v: 4.2, react: 0.35 }, { pos: '2B', x: 9.5, z: -38.5, v: 4.8, react: 0.35 },
     { pos: 'SS', x: -10, z: -38, v: 5, react: 0.35 }, { pos: '3B', x: -17.5, z: -25.5, v: 4.4, react: 0.32 },
-    { pos: 'LF', x: -37 * k, z: -73 * k, v: 6, react: 0.75 }, { pos: 'CF', x: 0, z: -89 * k, v: 6.5, react: 0.7 }, { pos: 'RF', x: 37 * k, z: -73 * k, v: 6, react: 0.75 },
+    { pos: 'LF', x: -37 * k * L, z: -73 * k * L, v: 6, react: 0.75 }, { pos: 'CF', x: 0, z: -89 * k, v: 6.5, react: 0.7 }, { pos: 'RF', x: 37 * k * R, z: -73 * k * R, v: 6, react: 0.75 },
   ];
 }
 export const homeToFirst = (speed) => 4.55 - 0.1 * speed;

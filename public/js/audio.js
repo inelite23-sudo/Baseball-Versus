@@ -35,6 +35,7 @@ export const sfx = {
   dance: () => { const n = [262, 330, 392, 330, 294, 349, 440, 349]; for (let i = 0; i < 32; i++) { tone(n[i % 8] * (i % 16 > 7 ? 1.12 : 1), n[i % 8], 0.13, { type: 'square', vol: 0.05, at: i * 0.15 }); if (i % 2 === 0) tone(110, 45, 0.12, { vol: 0.35, at: i * 0.15 }); else hiss(5200, 0.05, { vol: 0.12, at: i * 0.15 }); } },
   ace: (n = 1) => [660, 880, 1100].forEach((f, i) => tone(f * (1 + Math.min(5, n) * 0.06), f * (1 + Math.min(5, n) * 0.06), 0.16, { type: 'triangle', vol: 0.16, at: i * 0.06 })),
   perfect: () => { [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.4, { type: 'square', vol: 0.07, at: i * 0.05 })); hiss(3200, 0.12, { vol: 0.5 }); tone(130, 50, 0.3, { vol: 0.6 }); },
+  thunder: () => { hiss(900, 0.25, { vol: 0.35, type: 'lowpass', at: 0.25 }); hiss(260, 2.6, { vol: 0.75, type: 'lowpass', to: 50, at: 0.35, a: 0.08 }); hiss(120, 1.8, { vol: 0.5, type: 'lowpass', to: 40, at: 1.3, a: 0.2 }); },
   lock: (good) => tone(good ? 880 : 300, good ? 1320 : 240, 0.09, { type: 'triangle', vol: 0.18 }),
   arm: () => { tone(200, 1400, 0.5, { type: 'sawtooth', vol: 0.12, a: 0.2 }); tone(800, 1600, 0.4, { vol: 0.12, at: 0.25 }); },
   start: () => [262, 330, 392, 523, 392, 523].forEach((f, i) => tone(f, f, 0.22, { type: 'square', vol: 0.07, at: i * 0.15 })),

@@ -30,6 +30,10 @@ Any other host that runs Node 18 or newer also works: start command `node server
 
 On a phone or tablet the game switches to touch: drag anywhere to aim, then use the Throw, Swing, Power, Jab, Haymaker and Block buttons. It works upright or sideways.
 
+## Stadiums
+
+Thirteen parks, five of them down to earth with day, sunset and night. The host also picks the weather and the ball. *Stadium builder* on the main menu makes custom ones; they are saved in your browser and sent to your opponent when you play.
+
 ## House rules
 
 A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends the match. Extra innings start with a runner on second.
@@ -37,10 +41,11 @@ A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends
 ## Where things are
 
 - `shared/data.js` pitches, archetypes, builds, celebrations, maps and looks. Change numbers here to rebalance.
+- `shared/parks.js` weather, balls and the stadium builder's options. `parkFor()` combines them with the park; `cleanPark()` checks custom stadiums sent by players.
 - `shared/traits.js` the strengths that switch on by situation (inside or outside pitches, runners on base and so on).
 - `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
 - `server/` the web server, match rules and computer opponent. The server decides every outcome.
-- `public/js/` `maps.js` worlds, `pets.js` the crowd, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `engine.js` camera and drawing, `main.js` screens and controls.
+- `public/js/` `maps.js` the ballpark and the first six worlds, `scenery.js` the newer parks, weather and ball designs, `pets.js` the crowd, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `engine.js` camera and drawing, `main.js` screens and controls.
 - A pitch mix is three to seven pitches plus focus points (`cleanMix`, `focusMods` and `MIXES` in `shared/data.js`). Saved mixes stay in the player's browser.
 - Online matches start on Pro; practice starts on Rookie. Difficulty numbers live in `TEMPOS` in `shared/data.js`.
 - Swings are graded on timing and contact. Perfect on both is a Perfect Perfect (`resolveSwing` in `shared/physics.js`). Perfect pitches and strikes on the edge make hitting harder and build energy (`server/room.js`).

@@ -5,6 +5,7 @@ import { createGame } from '../server/index.js';
 import { Room } from '../server/room.js';
 import { makeBot } from '../server/bot.js';
 import { cleanProfile, BONUS_POINTS, PITCHES, MIXES, MAPS, statsFor, PITCHER_TYPES } from '../shared/data.js';
+import { WEATHER, BALLS, GRAVITY, AIR, SHAPES, DEFAULT_PARK, cleanPark, parkFor } from '../shared/parks.js';
 import { advance, walk, buildPitch, pitchPos, resolveSwing, SWING_LEAD } from '../shared/physics.js';
 
 test('hostile profiles are rebuilt from safe values', () => {
@@ -57,7 +58,8 @@ test('bots can finish many full matches with legal states', async () => {
       } catch (e) { room.close(); fail(e); }
       send(m);
     };
-    room.settings.map = Object.keys(MAPS)[n % 6];
+    const nth = (o, k) => Object.keys(o)[k % Object.keys(o).length]; Object.assign(room.settings, { map: nth(MAPS, n), weather: nth(WEATHER, n), ball: nth(BALLS, n * 2 + 1) });
+    if (n > 17) Object.assign(room.settings, { map: 'custom', custom: cleanPark({ fence: n % 2 ? 85 : 145, wall: n % 3 ? 1 : 12, gravity: nth(GRAVITY, n), air: nth(AIR, n + 1), shape: nth(SHAPES, n) }) });
     room.join(a.conn, a.profile, 'x'); room.join(b.conn, b.profile, 'y');
   })));
   console.log('runs per 3-inning match:', runs.join(' '));
@@ -128,4 +130,15 @@ test('a hit batter can charge the mound, and the game carries on', async () => {
   await until(() => room.phase === 'await'); room.rng = () => 0.5; for (let k = 0; k < 9 && !logs[0].some((m) => m.kind === 'hbp'); k++) { await until(() => room.phase === 'await'); room.throwPitch({ pitch: 'four', x: -0.95, y: 1, charge: 0.85 }); room.handle(me[1], { type: 'take', id: room.g.pitchId }); }
   await until(() => logs[0].some((m) => m.type === 'fought')); assert.equal(logs[0].find((m) => m.type === 'fought').winner, 1); assert.ok(room.g.bases[0]); assert.ok(room.g.dazed[0] > 0);
   const n = logs[0].filter((m) => m.type === 'await').length; await until(() => logs[0].filter((m) => m.type === 'await').length > n); room.close();
+});
+
+test('stadium settings: only the host sets them, and custom stadiums are rebuilt from safe values', () => {
+  const bad = cleanPark({ name: '<b>Hi</b>'.repeat(9), scene: '__proto__', fence: 1e9, wall: NaN, shape: 'constructor', grass: 'red;}', gravity: 4, extra: 'x' });
+  assert.ok(!/[<>]/.test(bad.name) && bad.name.length <= 20); assert.equal(bad.fence, 145); assert.equal(bad.wall, DEFAULT_PARK.wall); assert.deepEqual(Object.keys(bad), Object.keys(DEFAULT_PARK)); assert.equal(bad.scene, DEFAULT_PARK.scene); assert.equal(bad.grass, DEFAULT_PARK.grass);
+  assert.deepEqual(cleanPark(bad), bad, 'cleaning twice changes nothing'); assert.deepEqual(cleanPark(null), DEFAULT_PARK);
+  const room = new Room('PARK', {}), mk = () => ({ rtt: 0, send() {} }), a = mk(), b = mk(); room.join(a, {}, 'x'); room.join(b, {}, 'y');
+  room.handle(b, { type: 'settings', weather: 'snow' }); assert.equal(room.settings.weather, 'clear');
+  room.handle(a, { type: 'settings', map: 'custom' }); assert.equal(room.settings.map, 'ringside', 'a custom stadium must come with one');
+  room.handle(a, { type: 'settings', map: 'custom', custom: { name: 'Mine', fence: 90 }, weather: 'toString', ball: 'beach', time: 'night' }); assert.equal(room.settings.custom.fence, 90); assert.equal(room.settings.weather, 'clear'); assert.equal(room.settings.ball, 'beach'); assert.equal(room.settings.time, 'night'); room.close();
+  for (const map of [...Object.keys(MAPS), 'custom']) for (const weather in WEATHER) for (const ball in BALLS) { const p = parkFor({ map, custom: bad, weather, ball }); for (const k of ['g', 'drag', 'brk', 'legs', 'ev', 'reach', 'spread', 'mph', 'size', 'fence', 'wall']) assert.ok(Number.isFinite(p[k]), k); assert.ok(p.wind.every(Number.isFinite) && p.name && p.place && p.trait); }
 });

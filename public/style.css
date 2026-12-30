@@ -178,3 +178,14 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 @media(max-width:640px),(max-height:500px){.lobby{padding-bottom:calc(92px + var(--sb))}.rules>.chips{position:fixed;right:calc(16px + var(--sr));bottom:calc(12px + var(--sb));z-index:2;justify-content:flex-end}.rules>.chips .dim{background:var(--ink);padding:4px 10px;border-radius:3px}}
 @media(max-width:640px){.rules>.chips{left:16px;width:auto}}
 @media(orientation:portrait){.touch .power:has(.btn){padding:8px}.touch .power:has(.btn) .h,.touch .power:has(.btn) .meter{display:none}.touch .arsenal{grid-template-columns:repeat(4,1fr)}.touch .arsenal button{font-size:13.5px}.touch .arsenal button kbd{margin-right:6px}}
+.map.make{background:var(--ink3);border:3px dashed var(--line)}.map.make span{background:none;color:var(--gold)}
+.picks{display:flex;gap:12px;flex-wrap:wrap}.pick b{display:block;margin-bottom:6px}.pick select{font:inherit;font-weight:700;color:var(--cream);background:var(--ink3);border:0;border-radius:3px;padding:9px 12px;min-height:42px;cursor:pointer}.pick select:disabled{opacity:1;cursor:default;appearance:none}
+.maps{grid-template-columns:none;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:calc((100% - 70px)/7.3);overflow-x:auto;padding:4px 0 6px;scrollbar-color:var(--line) transparent;scrollbar-width:thin}.maps .map{aspect-ratio:16/7}
+.lobby{overflow-y:auto;background:linear-gradient(0deg,rgba(12,9,20,.94) 0,rgba(12,9,20,.62) 60%,rgba(12,9,20,.72) 100%)}.maps .map span{font-size:18px}
+.scenes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.scenes .map{aspect-ratio:16/9}.scenes .map span{font-size:15px;padding:14px 7px 5px}
+.build input[type=range]{width:100%;accent-color:var(--gold);height:32px;cursor:pointer}.build input[type=color]{width:44px;height:40px;padding:2px;border:0;border-radius:3px;background:var(--ink3);cursor:pointer}.build input[type=text]{width:100%;margin-bottom:8px}
+@media(max-width:1000px){.maps{grid-auto-columns:calc((100% - 40px)/4.3)}}
+@media(max-width:640px),(max-height:500px){.maps .map{width:150px;aspect-ratio:16/8.4}}
+@media(max-width:640px){.scenes{grid-template-columns:repeat(3,1fr)}.locker.build{top:36%;border-radius:10px 10px 0 0}.build header{padding-top:12px}.build h2{font-size:28px}}
+.build .scroll{grid-template-columns:minmax(0,1fr)}.scenes .map{min-width:0}
+.scenes .map{width:auto}

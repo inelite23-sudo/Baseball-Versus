@@ -157,6 +157,13 @@ export const MAPS = {
   forge: { name: 'Caldera Forge', place: 'Io, inside the volcano', g: 9.8, drag: 0.0058, fence: 101, wall: 4.5, legs: 1.0, brk: 1.0, wind: [0, -1.4], trait: 'Heat pushes the ball out to centre. Tall wall.' },
   skyhold: { name: 'Skyhold Gardens', place: 'Above the clouds of Aurelia', g: 9.0, drag: 0.005, fence: 107, wall: 2.5, legs: 1.05, brk: 0.95, wind: [0, 0], trait: 'Thin air and quick outfielders. Fair and beautiful.' },
   horizon: { name: 'Event Horizon', place: 'The last ballpark', g: 9.2, drag: 0.0052, fence: 114, wall: 3.5, legs: 1.04, brk: 1.2, wind: [0, -2.4], trait: 'The black hole pulls every fly ball toward it.' },
+  neon: { name: 'Neon Heights', place: 'Rooftop 212, New Osaka', g: 8.8, drag: 0.0054, fence: 104, wall: 5, legs: 1.02, brk: 1.05, wind: [-0.9, 0], trait: 'A rooftop park among flying cars. Short fences, tall wall, and a breeze toward left field.' },
+  glacier: { name: 'Glacier Nine', place: 'The frozen moon Ymir', g: 7.0, drag: 0.0066, fence: 112, wall: 3, legs: 0.9, brk: 1.12, wind: [0, 0], trait: 'Light gravity but cold, heavy air. Fielders slip on the ice.' },
+  oldmill: { name: 'Old Mill Park', place: 'Downtown', real: true, g: 9.8, drag: 0.0035, fence: 112, wall: 5, legs: 1.05, brk: 1, wind: [0, 0], skew: 0.08, trait: 'A brick ballpark in the city. Short left field behind a tall green wall.' },
+  harbor: { name: 'Harbor Point', place: 'The waterfront', real: true, g: 9.8, drag: 0.0034, fence: 112, wall: 2.5, legs: 1.05, brk: 1, wind: [0, 0.6], skew: -0.08, trait: 'A sea breeze blows in, but right field is short enough to reach the water.' },
+  cornfield: { name: 'Cornstalk Field', place: 'Farm country', real: true, g: 9.8, drag: 0.0038, fence: 112, wall: 1.5, legs: 1.05, brk: 1, wind: [0, 0], trait: 'A diamond cut out of the corn. Low fence and fair for everyone.' },
+  redmesa: { name: 'Red Mesa Field', place: 'High desert', real: true, g: 9.8, drag: 0.0026, fence: 123, wall: 3, legs: 1.05, brk: 0.92, wind: [0, 0], trait: 'Thin desert air. The ball flies, so the fences are deep.' },
+  summit: { name: 'Summit Park', place: 'Pine mountains', real: true, g: 9.8, drag: 0.003, fence: 119, wall: 3.5, legs: 0.98, brk: 0.95, wind: [0.7, 0], trait: 'Mountain air helps the hitters. A breeze drifts toward right field.' },
 };
 
 // Body builds change the silhouette and nudge the numbers. girth: [torso, limbs, belly] in metres. brawl: punch strength.

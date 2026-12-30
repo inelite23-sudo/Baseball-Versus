@@ -4,7 +4,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { MAPS, SKINS, PITCHES, HITTER_TYPES, statsFor } from '/shared/data.js';
+import { parkFor } from '/shared/parks.js';
+import { ballSkin } from './scenery.js';
+import { SKINS, PITCHES, HITTER_TYPES, statsFor } from '/shared/data.js';
 import { BASES, WINDUP, SWING_LEAD,  MOUND_Z, pitchPos, simulateHit, fielderSpots, homeToFirst } from '/shared/physics.js';
 import { buildMap } from './maps.js';
 import { Figure } from './figure.js';
@@ -24,20 +26,25 @@ export class Engine {
     this.pass = new RenderPass(new THREE.Scene(), this.cam); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.55, 0.92);
     this.composer.addPass(this.pass); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
     this.time = 0; this.mode = 'menu'; this.field = []; this.runners = []; this.actors = new THREE.Group();
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.037, 20, 14), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.55, roughness: 0.5, transparent: true })); this.ball.castShadow = true;
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.037, 20, 14), ballSkin('classic')); this.ballKind = 'classic'; this.ballSize = 1; this.ball.castShadow = true;
     this.trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false }), TRAIL); this.trail.frustumCulled = false; this.trailCol = new THREE.Color(); this.hist = [];
     this.sparks = this.makeSparks(1400); this.actors.add(this.ball, this.trail, this.sparks.pts); this.ball.visible = false;
     this.phone = matchMedia('(pointer: coarse)').matches; this.setQuality(localStorage.getItem('bv-quality') || (this.phone ? 'medium' : 'high')); addEventListener('resize', () => this.resize()); [() => bodyGeo(false), () => headGeo(false), fistGeo, shoeGeo, gloveGeo, () => bodyGeo(true), () => headGeo(true)].forEach((g, i) => setTimeout(g, 600 + i * 350)); // shape the athletes while the menu is up
   }
   setQuality(q) { this.quality = q; localStorage.setItem('bv-quality', q); this.bloom.enabled = q !== 'low'; this.r.shadowMap.enabled = q !== 'low'; this.map?.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize(); }
-  resize() { const w = innerWidth || 1280, h = innerHeight || 720, p = Math.min(devicePixelRatio || 1, (this.phone ? { low: 1, medium: 1.5, high: 2 } : { low: 0.75, medium: 1, high: 1.5 })[this.quality]); this.r.setPixelRatio(p); this.r.setSize(w, h, false); this.composer.setPixelRatio(p); this.composer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  resize() { const w = innerWidth || 1280, h = innerHeight || 720, p = Math.min(devicePixelRatio || 1, (this.phone ? { low: 1, medium: 1.5, high: 2 } : { low: 0.75, medium: 1, high: 1.5 })[this.quality]); this.r.setPixelRatio(p); this.r.setSize(w, h, false); this.composer.setPixelRatio(p); this.composer.setSize(w, h); this.cam.aspect = w / h; if (this.shift) this.setShift(...this.shift); this.cam.updateProjectionMatrix(); }
+  // slides the picture over (fractions of the window) so a menu panel does not cover the middle of it
+  setShift(x = 0, y = 0) { const w = innerWidth, h = innerHeight; this.shift = [x, y]; if (x || y) this.cam.setViewOffset(w, h, -x * w, -y * h, w, h); else this.cam.clearViewOffset(); }
   now() { return performance.now() / 1000; }
 
-  setMap(id) {
-    if (this.map?.id === id) return; const old = this.map;
-    this.map = buildMap(id); this.map.scene.add(this.actors); this.pass.scene = this.map.scene; old?.dispose(); if (this.names) this.map.park.drawBoard(this.names, this.state);
+  // s: a match's settings. Returns true if the park had to be rebuilt.
+  setPark(s) {
+    if ((s.ball || 'classic') !== this.ballKind) { this.ballKind = s.ball || 'classic'; const m = this.ball.material; this.ball.material = ballSkin(this.ballKind); m.map?.dispose(); m.dispose(); }
+    this.ballSize = parkFor(s).size; this.foggy = s.weather === 'fog';
+    const key = JSON.stringify([s.map, s.weather || 'clear', s.time || 'day', s.map === 'custom' && s.custom, s.map === 'custom' || parkFor(s).wind]); if (this.key === key) return false; this.key = key; const old = this.map;
+    this.map = buildMap(s, () => { sfx.thunder(); }); this.map.scene.add(this.actors); this.pass.scene = this.map.scene; old?.dispose(); if (this.names) this.map.park.drawBoard(this.names, this.state); return true;
   }
-  setMode(m, snap) { this.mode = m; if (snap) this.snap = true; }
+  setMode(m, snap) { if (this.shift?.some(Boolean) && m !== 'tour') this.setShift(); this.mode = m; if (snap) this.snap = true; }
 
   // ---- cast ----
   clearCast() { for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; this.fight = null; this.bean = 0; this.enc = null; }
@@ -47,7 +54,7 @@ export class Engine {
     const hi = this.quality !== 'low', tag = (p) => ({ ...p.look, label: p.name });
     this.pitcher = put(new Figure(tag(P), { mirror: this.pHand === 'L', glove: true, fine: hi, scale: 1.02 }), 0, 0.24, MOUND_Z);
     this.batter = put(new Figure(tag(B), { mirror: B.look.bats === 'L', bat: true, fine: hi, scale: 1.02 }), this.bSide * 0.95, 0, 0, -this.bSide * Math.PI / 2);
-    const names = ['Vance', 'Okoro', 'Reyes', 'Lind', 'Sato', 'Boone', 'Adeyemi', 'Cruz'], tones = P.look.body === 'human' ? SKINS.slice(0, 4) : [P.look.skin], mate = (i) => ({ ...P.look, helmet: 'cap', skin: tones[(i + 1) % tones.length], number: [2, 13, 7, 34, 5, 21, 44, 18][i], label: names[i], build: ['compact', 'slugger', 'balanced', 'compact', 'balanced', 'lanky', 'lanky', 'balanced'][i] }), spots = fielderSpots(MAPS[this.map.id]);
+    const names = ['Vance', 'Okoro', 'Reyes', 'Lind', 'Sato', 'Boone', 'Adeyemi', 'Cruz'], tones = P.look.body === 'human' ? SKINS.slice(0, 4) : [P.look.skin], mate = (i) => ({ ...P.look, helmet: 'cap', skin: tones[(i + 1) % tones.length], number: [2, 13, 7, 34, 5, 21, 44, 18][i], label: names[i], build: ['compact', 'slugger', 'balanced', 'compact', 'balanced', 'lanky', 'lanky', 'balanced'][i] }), spots = fielderSpots(this.map.map);
     this.catcher = put(new Figure(mate(0), { glove: true, gear: true, fine: hi }), 0, 0, 1.75, Math.PI);
     this.ump = put(new Figure({ body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: '#20242e', secondary: '#4a5060', pants: '#5a606c', glow: '#8a90a0', number: 8, label: '' }, { gear: true }), 0.34, 0, 2.75, Math.PI);
     this.spots = spots; this.field = spots.slice(2).map((q, i) => { const f = put(new Figure(mate(i + 1), { glove: true }), q.x, 0, q.z); f.root.lookAt(0, 0, 0); f.home = q; return f; });
@@ -69,7 +76,7 @@ export class Engine {
     this.res = m; if (!m.hit) { if (m.kind === 'hbp') { this.bean = this.p.t0 + this.p.T; this.walkMoves = m.moves; } if (m.moves && !m.offer) this.sendRunners(m.moves, null); return; }
     if (m.speed) this.speed = m.speed;
     const contact = m.swing.t + SWING_LEAD, t = Math.max(contact, this.pitchT()), from = pitchPos(this.p, Math.min(contact, this.p.T + 0.03));
-    this.play = { m, at: this.p.t0 + t, sim: simulateHit(m.hit, MAPS[this.map.id]), from, begun: false, col: m.play?.result === 'HR' ? '#ffcf5a' : '#fff2d8' };
+    this.play = { m, at: this.p.t0 + t, sim: simulateHit(m.hit, this.map.map), from, begun: false, col: m.play?.result === 'HR' ? '#ffcf5a' : '#fff2d8' };
   }
   begin() {
     const { m } = this.play; this.play.begun = true; const hard = clamp((m.hit.ev - 25) / 25, 0, 1); sfx.crack(0.4 + hard * 0.6); this.shake = 0.05 + hard * 0.22; this.hist = [];
@@ -151,7 +158,7 @@ export class Engine {
   // ---- frame ----
   frame(realDt) {
     const dt = Math.min(realDt, 0.05), t = (this.time += dt), now = this.now(); if (!this.map) return;
-    this.map.update(t, dt); this.stepSparks(dt); this.state0 = this.state; if (this.pitcher) this.stepGame(now, t, dt); if (this.show) this.stepShow(now, t, dt);
+    this.map.update(t, dt); this.map.air?.haze(this.mode === 'bat' || this.mode === 'pitch');  this.stepSparks(dt); this.state0 = this.state; if (this.pitcher) this.stepGame(now, t, dt); if (this.show) this.stepShow(now, t, dt);
     this.stepCamera(now, t, dt); this.composer.render(dt);
   }
   stepShow(now, t, dt) {
@@ -194,17 +201,17 @@ export class Engine {
         if (b && h > go) { if (!P.rel) P.rel = who.handWorld('R', v3([0, 0, 0])).toArray(); const k = clamp((h - go) / Math.max(0.2, pl.arrive - go), 0, 1), D = Math.hypot(b[0] - pl.at[0], b[1] - pl.at[2]); pos.set(P.rel[0] + (b[0] - P.rel[0]) * k, P.rel[1] + (1.35 - P.rel[1]) * k + Math.sin(k * Math.PI) * D * 0.045, P.rel[2] + (b[1] - P.rel[2]) * k); if (k >= 1 && !P.thud) { P.thud = 1; sfx.mitt(); } }
         else { who.handWorld(b && h > go - 0.3 ? 'R' : 'L', pos); if (!P.grab) { P.grab = 1; sfx.mitt(); } }
       } else pos.set(...at(i));
-      if (pl?.result === 'HR' && h > pl.time * 0.72) { P.fw = P.fw || 0; if (now > P.fw) { P.fw = now + 0.22; const F = MAPS[this.map.id].fence, a = (Math.random() - 0.5) * 1.3; this.burst([Math.sin(a) * F, 28 + Math.random() * 34, -Math.cos(a) * F], 110, 22, [FIREWORKS[Math.floor(Math.random() * 5)], '#fff'], 1.7); } }
-      this.drawTrail(pos, new THREE.Color(P.col), (0.05 + clamp(-pos.z / 100, 0, 1) * 0.28) * Math.min(1, this.cam.fov / 40)); this.ball.scale.setScalar(1 + clamp((-pos.z - 5) / 25, 0, 5) * Math.min(1, this.cam.fov / 40) ** 1.5 * (pl && h > pl.time ? 0.25 : 1)); this.ball.material.opacity = 1;
+      if (pl?.result === 'HR' && h > pl.time * 0.72) { P.fw = P.fw || 0; if (now > P.fw) { P.fw = now + 0.22; const F = this.map.map.fence, a = (Math.random() - 0.5) * 1.3; this.burst([Math.sin(a) * F, 28 + Math.random() * 34, -Math.cos(a) * F], 110, 22, [FIREWORKS[Math.floor(Math.random() * 5)], '#fff'], 1.7); } }
+      this.drawTrail(pos, new THREE.Color(P.col), (0.05 + clamp(-pos.z / 100, 0, 1) * 0.28) * Math.min(1, this.cam.fov / 40)); this.ball.rotation.x -= dt * 13; this.ball.scale.setScalar(this.ballSize ** 0.7 * (1 + clamp((-pos.z - 5) / 25, 0, 5) * Math.min(1, this.cam.fov / 40) ** 1.5 * (pl && h > pl.time ? 0.25 : 1))); this.ball.material.opacity = 1;
     } else if (p && pt < p.T + 0.13) {
-      show = true; this.ball.scale.setScalar(1.15); let op = 1;
+      show = true; this.ball.scale.setScalar(1.15 * this.ballSize); this.ball.rotation.x -= dt * 19; let op = 1;
       if (pt < 0) { this.pitcher.handWorld('R', pos); this.trail.count = 0; show = pt > -0.5; }
       else {
         if (!this.whooshed) { this.whooshed = true; sfx.whoosh(p.mph); if (p.fire) this.shake = 0.06; }
         const held = this.sw && !this.res ? Math.min(pt, p.T + 0.02) : pt; if (pt < 0.02 || !p.off) { const a = this.pitcher.handWorld('R', v3([0, 0, 0])); p.off = [0, 1, 2].map((i) => clamp(a.getComponent(i) - p.rel[i], -0.6, 0.6)); } pos.set(...pitchPos(p, held)); const k = pt / p.T, near = Math.max(0, 1 - k * 5); pos.x += p.off[0] * near; pos.y += p.off[1] * near; pos.z += p.off[2] * near;
-        if (p.ghost) op = clamp(Math.abs(k - 0.5) * 9 - 2, p.batting ? 0 : 0.18, 1);
+        if (this.foggy) op = p.batting ? clamp((k - 0.3) * 5, 0.05, 1) : 1; if (p.ghost) op = clamp(Math.abs(k - 0.5) * 9 - 2, p.batting ? 0 : 0.18, 1);
         const known = k > p.read || !p.batting; this.trailCol.set(p.fire ? '#ff6a1a' : known ? PITCHES[p.type].color : '#ffffff'); this.pitchTrail(p, held, op, p.fire ? 2.2 : 1);
-        if (p.fire && Math.random() < 0.7) this.burst(pos.toArray(), 3, 1.2, ['#ff7a1a', '#ffd23d'], 0.35);
+        if ((p.fire || this.ballKind === 'fire') && Math.random() < 0.7) this.burst(pos.toArray(), 3, 1.2, ['#ff7a1a', '#ffd23d'], 0.35);
       } this.ball.material.opacity = op;
     } else if (p && !this.caught && pt >= p.T + 0.13) { this.caught = true; this.trail.count = 0; if (this.res?.kind === 'hbp') { sfx.punch(true); this.shake = 0.12; this.burst([p.target[0], p.target[1], 0], 26, 2.4, ['#fff', '#ffd23d'], 0.4); } else if (!this.res?.hit) sfx.mitt(); }
     else if (this.play === null) this.trail.count = 0;
@@ -243,12 +250,12 @@ export class Engine {
   rooted(p) { const q = Float32Array.from(p), z = q[AT.pel + 2]; for (const k of ['pel', 'hR', 'hL', 'fR', 'fL']) q[AT[k] + 2] -= z; return q; }
   dropBat() { const b = this.batter.bat; if (!b) return; const m = new THREE.Mesh(b.geometry, b.material); b.getWorldPosition(m.position); b.getWorldQuaternion(m.quaternion); m.scale.setScalar(1.02); m.castShadow = true; this.actors.add(m); this.lostBat = m; this.batV = v3([this.bSide * 1.1, 1.1, 0.5]); this.batW = v3([Math.random() * 2 - 1, 0.6, this.bSide]).normalize(); }
   stepBat(dt) { const m = this.lostBat; if (!m || !this.batV) return; this.batV.y -= 9 * dt; m.position.addScaledVector(this.batV, dt); m.rotateOnWorldAxis(this.batW, dt * 5); if (m.position.y < 0.05) { m.position.y = 0.04; this.batV = null; const d = v3([0, 1, 0]).applyQuaternion(m.quaternion); d.y = 0; m.quaternion.setFromUnitVectors(v3([0, 1, 0]), d.lengthSq() > 1e-3 ? d.normalize() : v3([1, 0, 0])); } }
-  pitchTrail(p, t, op, size) { const M = new THREE.Matrix4(), q = [0, 0, 0]; let n = 0; for (let i = 1; i <= TRAIL; i++) { const s = t - i * 0.009; if (s < 0) break; pitchPos(p, s, q); const r = 0.034 * size * (1 - i / TRAIL) * (p.ghost ? op : 1); M.makeScale(r, r, r).setPosition(q[0], q[1], q[2]); this.trail.setMatrixAt(n, M); this.trail.setColorAt(n, this.trailCol); n++; } this.flush(n); }
+  pitchTrail(p, t, op, size) { const M = new THREE.Matrix4(), q = [0, 0, 0]; let n = 0; for (let i = 1; i <= TRAIL; i++) { const s = t - i * 0.009; if (s < 0) break; pitchPos(p, s, q); const r = 0.034 * size * Math.min(1.6, this.ballSize) * (1 - i / TRAIL) * (p.ghost || this.foggy ? op : 1); M.makeScale(r, r, r).setPosition(q[0], q[1], q[2]); this.trail.setMatrixAt(n, M); this.trail.setColorAt(n, this.trailCol); n++; } this.flush(n); }
   drawTrail(pos, col, size) { this.hist.unshift(pos.clone()); if (this.hist.length > TRAIL) this.hist.pop(); const M = new THREE.Matrix4(); this.hist.forEach((h, i) => { const r = size * (1 - i / TRAIL); M.makeScale(r, r, r).setPosition(h); this.trail.setMatrixAt(i, M); this.trail.setColorAt(i, col); }); this.flush(this.hist.length); }
   flush(n) { this.trail.count = n; this.trail.instanceMatrix.needsUpdate = true; if (this.trail.instanceColor) this.trail.instanceColor.needsUpdate = true; }
 
   stepCamera(now, t, dt) {
-    let e, l, f, k = 3.2; const F = MAPS[this.map.id].fence, b = this.ball.position, up = this.cam.aspect < 0.9, low = !up && innerHeight < 520; // a phone held upright, or sideways
+    let e, l, f, k = 3.2; const F = this.map.map.fence, b = this.ball.position, up = this.cam.aspect < 0.9, low = !up && innerHeight < 520; // a phone held upright, or sideways
     switch (this.mode) {
       case 'bat': e = [-this.bSide * 0.12, 1.42, 4.1]; l = [0, 1.32, -17]; f = up ? 50 : low ? 29 : 36; k = 5; if (low) l[1] = 0.95; break;
       case 'pitch': if (this.p) { e = [1.75, 3.0, -26.5]; l = [0, up ? 0 : 1.35, 0]; f = up ? 19 : low ? 17 : 21; k = 7; } else { e = [0.7, 2.35, -20.4]; l = [0, up ? 0.75 : 0.95, 0]; f = up ? 11 : low ? 9.5 : 13.5; k = 4.5; } break;
@@ -261,7 +268,7 @@ export class Engine {
       }
       case 'brawl': { const w = this.fight, T = w ? now - w.t0 : 9, z = this.batter ? this.batter.root.position.z : -17.5; if (w?.intro && T < w.intro - 0.5) { e = [5.2, 1.7, z + 3.4]; l = [0, 1.3, z - 1.5]; f = 40; k = 6; } else { e = w?.out ? [4.4, 2.3, -16.6] : [4.3, 1.75, -17.5]; l = [0, w?.out ? 0.95 : 1.28, -17.5]; f = 34; k = 3.4; } break; }
       case 'locker': e = [-0.55, 1.4, MOUND_Z + 4.1]; l = [-0.6, 1.17, MOUND_Z]; f = 36; k = 6; break;
-      case 'tour': { const a = t * 0.1; e = [Math.sin(a) * 24, 9 + Math.sin(t * 0.2) * 3, 12 + Math.cos(a) * 9]; l = [Math.sin(a) * -20, 14, -F]; f = 56; k = 1.6; break; }
+      case 'tour': { const a = t * 0.1; const big = (this.map.theme.decks ?? 1) > 1; e = big ? [Math.sin(a) * 15, 6.4 + Math.sin(t * 0.2) * 1.2, 9 + Math.cos(a) * 5] : [Math.sin(a) * 24, 9 + Math.sin(t * 0.2) * 3, 12 + Math.cos(a) * 9]; l = [Math.sin(a) * -20, 14, -F]; f = 56; k = 1.6; break; }
       default: { const a = Math.sin(t * 0.07) * 0.55; e = [Math.sin(a) * 30, 7.5, 6 + Math.cos(a) * 8]; l = [-Math.sin(a) * 60, 21, -F]; f = 58; k = 2; }
     }
     if (this.cam.aspect < 1.4 && !(up && (this.mode === 'bat' || this.mode === 'pitch'))) f *= (1.4 / this.cam.aspect) ** 0.7; // keep framing on narrow windows
