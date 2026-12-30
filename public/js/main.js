@@ -13,6 +13,9 @@ function h(tag, props = {}, ...kids) {
   for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); /* not e[k]: there a handler returning false would cancel the key press */ else if (k === 'css') for (const [a, b] of Object.entries(v)) e.style.setProperty(a, b); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }
   e.append(...kids.flat(9).filter((c) => c != null && c !== false)); return e;
 }
+// Phones and tablets get on-screen buttons and drag-to-aim. A laptop with both switches to whichever was used last.
+const touch = () => document.body.classList.contains('touch'), setTouch = (on) => { if (on !== touch()) { document.body.classList.toggle('touch', on); if (G) renderHud(); } };
+document.body.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
 const pressed = (v) => ({ 'aria-pressed': String(!!v) });
 
 let engine; try { engine = new Engine(view); } catch (e) { document.body.prepend(h('div.box', { css: { position: 'fixed', inset: '20% 10% auto', 'z-index': 9 } }, h('h2', {}, 'No 3D graphics'), h('p', {}, 'This browser could not start WebGL. Turn on hardware acceleration in its settings, or try Chrome, Edge or Firefox.'))); throw e; }
@@ -62,7 +65,7 @@ const on = {
   brawl(m) {
     if (!G) return; endFight(); G.phase = 'brawl'; engine.startBrawl(m.intro); renderHud(); if (m.intro) banner(pitching() ? 'Here they come' : 'Go get ’em', 'Both benches clear', { long: true, color: '#ff5436' });
     const bar = (i, r) => { const f = h('i', { css: { width: '100%' } }); H['hp' + i] = f; return h('div.hp' + (r ? '.r' : ''), {}, h('b', {}, G.players[i].name), h('div', {}, f)); }, P = G.state.pitcher;
-    hud.append((H.fight = h('div.fight', {}, h('div.bars', {}, bar(1 - P), (H.bell = h('span', {}, '')), bar(P, true)), h('div.keys', {}, h('span', {}, h('kbd', {}, 'Left click'), 'Jab. Fast, stops a haymaker.'), h('span', {}, h('kbd', {}, 'Right click'), 'Haymaker. Slow, breaks a block.'), h('span', {}, h('kbd', {}, 'Hold Space'), 'Block. Makes jabs bounce off.'))))); if (m.hp) setHp(m.hp);
+    hud.append((H.fight = h('div.fight', {}, h('div.bars', {}, bar(1 - P), (H.bell = h('span', {}, '')), bar(P, true)), touch() ? h('div.keys.pad3', {}, fistBtn('jab', 'Jab', 'Fast'), fistBtn('hook', 'Haymaker', 'Breaks a block'), fistBtn('block', 'Block', 'Hold')) : h('div.keys', {}, h('span', {}, h('kbd', {}, 'Left click'), 'Jab. Fast, stops a haymaker.'), h('span', {}, h('kbd', {}, 'Right click'), 'Haymaker. Slow, breaks a block.'), h('span', {}, h('kbd', {}, 'Hold Space'), 'Block. Makes jabs bounce off.'))))); if (m.hp) setHp(m.hp);
   },
   fight(m) { if (!G) return; engine.fightMove(m); if (m.act === 'bell') { G.bell = performance.now() + m.ms; banner('Fight', '', { color: '#ffc44d' }); } if (m.hp) setHp(m.hp); },
   fought(m) {
@@ -75,6 +78,8 @@ const on = {
 };
 function setHp(hp) { [0, 1].forEach((i) => H['hp' + i] && (H['hp' + i].style.width = hp[i] + '%')); }
 function endFight() { H.ask?.remove(); H.fight?.remove(); H.ask = H.fight = null; if (G) { G.bell = 0; G.block = false; } }
+const press = (e, down, up) => { e.addEventListener('pointerdown', (v) => { v.preventDefault(); try { e.setPointerCapture(v.pointerId); } catch { /* already lifted */ } e.classList.add('down'); down(v); }); for (const k of ['pointerup', 'pointercancel']) e.addEventListener(k, (v) => { e.classList.remove('down'); if (up) up(v); }); return e; };
+const fistBtn = (act, name, sub) => press(h('button', {}, h('b', {}, name), h('small', {}, sub)), () => { if (act === 'block' && G) G.block = true; punch(act); }, act === 'block' && (() => { if (G) G.block = false; punch('drop'); }));
 const punch = (act) => { if (G?.phase === 'brawl' && G.bell) send({ type: 'punch', act }); };
 const myView = () => (pitching() ? 'pitch' : 'bat');
 
@@ -112,7 +117,7 @@ let tt; function toast(s) { const e = $('#toast'); e.textContent = s; e.classNam
 // ---------- screens ----------
 function leave() { session.set(null); send({ type: 'leave' }); G = lobby = null; home(); }
 function home() {
-  screen = 'home'; G = null; hud.hidden = true; modal.hidden = true; engine.clearCast(); if (!engine.map) engine.setMap(['ringside', 'horizon', 'skyhold', 'abyss', 'tranquility', 'forge'][Math.floor(Math.random() * 6)]); engine.setMode('menu');
+  screen = 'home'; G = null; hud.hidden = true; $('#banner').className = ''; modal.hidden = true; engine.clearCast(); if (!engine.map) engine.setMap(['ringside', 'horizon', 'skyhold', 'abyss', 'tranquility', 'forge'][Math.floor(Math.random() * 6)]); engine.setMode('menu');
   const code = h('input', { type: 'text', maxLength: 4, placeholder: 'CODE', 'aria-label': 'Match code', autocomplete: 'off', onkeydown: (e) => e.key === 'Enter' && join() }), join = () => (code.value.trim().length === 4 ? send({ type: 'join', code: code.value.trim(), profile }) : (toast('Match codes are four letters.'), code.focus()));
   ui.replaceChildren(h('main.home', {},
     h('div', {}, h('h1', {}, h('span', {}, 'Baseball'), h('span.vs', {}, 'Versus')), h('p.lead', {}, 'One of you pitches. One of you hits. The ballpark is orbiting Saturn.')),
@@ -121,20 +126,22 @@ function home() {
 }
 function settingsButtons() {
   const s = h('button.btn.bare', { onclick: () => { toggleSound(); s.textContent = `Sound: ${soundOn() ? 'on' : 'off'}`; } }, `Sound: ${soundOn() ? 'on' : 'off'}`);
-  const q = h('button.btn.bare', { onclick: () => { const L = ['low', 'medium', 'high']; engine.setQuality(L[(L.indexOf(engine.quality) + 1) % 3]); q.textContent = `Graphics: ${engine.quality}`; } }, `Graphics: ${engine.quality}`); return [s, q];
+  const full = touch() && document.fullscreenEnabled && h('button.btn.bare', { onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) }, 'Full screen');
+  const q = h('button.btn.bare', { onclick: () => { const L = ['low', 'medium', 'high']; engine.setQuality(L[(L.indexOf(engine.quality) + 1) % 3]); q.textContent = `Graphics: ${engine.quality}`; } }, `Graphics: ${engine.quality}`); return [s, q, full];
 }
 function openModal(...kids) { modal.replaceChildren(h('div.box', {}, ...kids)); modal.hidden = false; modal.querySelector('button')?.focus(); }
 const closeModal = () => { modal.hidden = true; };
 function help() {
+  const t = touch();
   openModal(h('h2', {}, 'How to play'), h('dl', {},
-    h('dt', {}, 'Pitching'), h('dd', {}, 'Pick a pitch with the number keys. Aim with the mouse. Hold the left button to build power and let go in the gold arc. Then click again when the marker crosses the green zone. Early sails high, late dives low. Filling past the gold throws harder but wanders and tires your arm.'),
+    h('dt', {}, 'Pitching'), h('dd', {}, `${t ? 'Tap a pitch. Drag anywhere to aim. Hold the Throw button to build power and let go in the gold arc. Then tap it again when' : 'Pick a pitch with the number keys. Aim with the mouse. Hold the left button to build power and let go in the gold arc. Then click again when'} the marker crosses the green zone. Early sails high, late dives low. Filling past the gold throws harder but wanders and tires your arm.`),
     h('dt', {}, 'Perfect pitches'), h('dd', {}, 'Hit the gold arc and the green zone together and the pitch is faster, sharper and goes almost exactly where you aimed. String them together for more energy. Strikes on the edge of the zone are harder to hit well, and strikeouts give the most energy.'),
     h('dt', {}, 'Your pitch mix'), h('dd', {}, 'Choose three to seven pitches in the locker room, put them in any order, and spend focus points to make your favourites faster, sharper and more accurate. A smaller mix gets more points but is easier to guess. You can save up to six mixes.'),
     h('dt', {}, 'Mixing it up'), h('dd', {}, 'Throw the same pitch three times running and it gets easier to time. A big change of speed makes it harder. Dots show which way each pitch will move.'),
-    h('dt', {}, 'Hitting'), h('dd', {}, 'Move the ring to where the ball will cross. Left click swings. Right click swings harder with a smaller ring and tighter timing. Do nothing to take the pitch. Before each pitch part of the strike zone lights up, then goes dark when the ball is thrown: one box on Rookie, a whole row on Pro, nothing on Legend. A pitch off the plate lights the nearest part.'),
+    h('dt', {}, 'Hitting'), h('dd', {}, `${t ? 'Drag anywhere to move the ring to where the ball will cross. Tap Swing to swing. Power swings harder with' : 'Move the ring to where the ball will cross. Left click swings. Right click swings harder with'} a smaller ring and tighter timing. Do nothing to take the pitch. Before each pitch part of the strike zone lights up, then goes dark when the ball is thrown: one box on Rookie, a whole row on Pro, nothing on Legend. A pitch off the plate lights the nearest part.`),
     h('dt', {}, 'Perfect Perfect'), h('dd', {}, 'After a swing you see your timing and your contact. Swing on time with the ball in the middle of your ring and it is Perfect Perfect, the best way to hit a home run. Anything less loses power fast.'),
     h('dt', {}, 'Timing'), h('dd', {}, 'Swing early to pull the ball, late to push it the other way. Get the ring slightly under the ball to lift it.'),
-    h('dt', {}, 'Signature'), h('dd', {}, 'Strikes, hits and good takes charge your meter. When it is full, press Q to arm your archetype’s special for the next pitch.'),
+    h('dt', {}, 'Signature'), h('dd', {}, 'Strikes, hits and good takes charge your meter. When it is full, ' + (t ? 'tap it' : 'press Q') + ' to arm your archetype’s special for the next pitch.'),
     h('dt', {}, 'Traits'), h('dd', {}, 'Every type has a strength that switches on in the right moment, and you pick one more in the locker room. Active ones glow at the top of the screen.'),
     h('dt', {}, 'Hit by a pitch'), h('dd', {}, 'You can take your base or charge the mound. Jabs stop haymakers, blocks stop jabs, haymakers break blocks.'),
     h('dt', {}, 'Fielding'), h('dd', {}, 'Fielders and runners play on their own. You only ever control the pitcher or the hitter.')), h('div.acts', {}, h('button.btn.go', { onclick: closeModal }, 'Got it')));
@@ -192,15 +199,16 @@ function locker(t = tab) {
 function outdated() { if (document.querySelector('.stale')) return; const local = /^(localhost|127\.|10\.|192\.168\.)/.test(location.hostname); document.body.append(h('div.stale', { role: 'alert' }, h('b', {}, 'The game was updated. '), local ? 'Close the black START GAME window, open START GAME again, then refresh this page.' : 'Refresh this page.')); }
 let lan = null; fetch('/info').then((r) => r.json()).then((i) => { if (i.stale !== false) outdated(); const a = i.lan.find((x) => x.startsWith('192.168.')) || i.lan[0]; if (a) lan = `http://${a}:${i.port}`; if (screen === 'lobby') showLobby(); }).catch(() => {});
 function showLobby() {
-  screen = 'lobby'; hud.hidden = true; modal.hidden = true;
+  const at = ui.querySelector('.lobby')?.scrollTop || 0, along = ui.querySelector('.maps')?.scrollLeft || 0; screen = 'lobby'; hud.hidden = true; modal.hidden = true;
   const m = lobby, host = m.you === 0, me = m.players[m.you], S = m.settings, local = ['localhost', '127.0.0.1'].includes(location.hostname), link = `${local && lan ? lan : location.origin}/?join=${m.code}`, full = m.players[0] && m.players[1];
   const who = (p, side) => h('div.who', {}, h('div.bar', {}, h('i', { css: { background: p?.profile.look.primary || '#2e2742' } }), h('i', { css: { background: p?.profile.look.secondary || '#2e2742' } })), h('div.in', {}, p ? [h('h3', {}, p.profile.name), h('p.dim', {}, `${D.PITCHER_TYPES[p.profile.pitcher.type].name} · ${D.HITTER_TYPES[p.profile.hitter.type].name}`), h('p.st' + (p.ready ? '.ok' : ''), {}, p.ready ? 'Ready' : 'Getting ready')] : [h('h3.dim', {}, 'Open seat'), h('p.dim', {}, 'Waiting for someone to join')], h('p.dim', {}, side)));
   const opt = (label, set, key, name) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, set.map((v) => h('button.btn' + (S[key] === v ? '.on' : ''), { ...pressed(S[key] === v), disabled: !host && S[key] !== v, onclick: host ? () => send({ type: 'settings', [key]: v }) : null }, name(v)))));
   ui.replaceChildren(h('main.lobby', {},
-    h('div.top', {}, m.solo ? h('h2', {}, 'Practice match') : h('div.share', {}, h('div.code', {}, m.code), h('div', {}, h('p', {}, local && lan ? 'Friends on your Wi-Fi can open this link:' : 'Send your friend this link:'), h('div.chips', {}, h('button.btn', { onclick: async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { toast(link); } } }, 'Copy invite link'), h('span.dim', { css: { 'user-select': 'text', 'align-self': 'center' } }, link)))), h('div.chips', {}, h('button.btn', { onclick: () => locker('look') }, 'Locker room'), h('button.btn', { onclick: leave }, 'Leave'))),
+    h('div.top', {}, m.solo ? h('h2', {}, 'Practice match') : h('div.share', {}, h('div.code', {}, m.code), h('div', {}, h('p', {}, local && lan ? 'Friends on your Wi-Fi can open this link:' : 'Send your friend this link:'), h('div.chips', {}, touch() && navigator.share && h('button.btn', { onclick: () => navigator.share({ title: 'Baseball Versus', text: 'Play me in Baseball Versus', url: link }).catch(() => {}) }, 'Send invite'), h('button.btn', { onclick: async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { toast(link); } } }, 'Copy invite link'), h('span.dim.link', { css: { 'user-select': 'text', 'align-self': 'center' } }, link)))), h('div.chips', {}, h('button.btn', { onclick: () => locker('look') }, 'Locker room'), h('button.btn', { onclick: leave }, 'Leave'))),
     h('div.duel', {}, who(m.players[1], 'Away, hits first'), h('div.vs2', {}, 'VS'), who(m.players[0], 'Home, pitches first')),
     h('div', { css: { display: 'grid', gap: '14px' } }, h('p.trait', {}, h('b', {}, `${D.MAPS[S.map].place}. `), D.MAPS[S.map].trait), h('p.dim', {}, h('b', {}, `${D.TEMPOS[S.tempo].name}: `), D.TEMPOS[S.tempo].blurb), h('div.maps', {}, Object.entries(D.MAPS).map(([id, x]) => h('button.map', { ...pressed(S.map === id), disabled: !host, css: { 'background-image': `url(/maps/${id}.jpg)` }, onclick: () => { sfx.pick(); send({ type: 'settings', map: id }); } }, h('span', {}, x.name)))),
       h('div.rules', {}, h('div.set', {}, opt('Innings', D.INNINGS, 'innings', String), opt('Difficulty', Object.keys(D.TEMPOS), 'tempo', (v) => D.TEMPOS[v].name), opt('Brawls', [true, false], 'brawls', (v) => (v ? 'On' : 'Off'))), h('div.chips', {}, !host && h('span.dim', { css: { 'align-self': 'center' } }, 'The host picks the park.'), h('button.btn' + (me.ready ? '.on' : '.go'), { css: { 'font-size': '24px', padding: '14px 40px' }, onclick: () => { sfx.click(); send({ type: 'ready', ready: !me.ready }); } }, me.ready ? (full ? 'Ready. Waiting…' : 'Ready. Waiting for a player') : 'Ready up'))))));
+  ui.querySelector('.lobby').scrollTop = at; ui.querySelector('.maps').scrollLeft = along;
 }
 function lineScore(s) { const n = Math.max(G.settings.innings, s.frames[0].length, s.frames[1].length); return h('table', {}, h('tr', {}, h('th', {}, ''), Array.from({ length: n }, (_, i) => h('th', {}, String(i + 1))), h('th', {}, 'R')), [1, 0].map((t) => h('tr', {}, h('td', {}, names()[t]), Array.from({ length: n }, (_, i) => h('td', {}, String(s.frames[t][i] ?? '–'))), h('td', {}, String(s.score[t]))))); }
 function showOver(m, won) {
@@ -216,8 +224,9 @@ function buildHud() {
   hud.hidden = false; const T = (i) => { const n = h('b', {}, '0'); H['r' + i] = n; return h('div.tm', {}, h('i', { css: { background: G.players[i].look.primary } }), h('span', {}, G.players[i].name), n); };
   const dots = (c, n) => h('span.' + c, {}, c.toUpperCase(), Array.from({ length: n }, () => h('i'))), ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 60 44'); svg.setAttribute('width', 62); svg.setAttribute('role', 'img');
   H.bases = [[46, 28], [30, 12], [14, 28]].map(([x, y]) => { const r = document.createElementNS(ns, 'rect'); for (const [k, v] of Object.entries({ x: x - 8, y: y - 8, width: 16, height: 16, transform: `rotate(45 ${x} ${y})` })) r.setAttribute(k, v); svg.append(r); return r; }); H.svg = svg;
+  H.throw = press(h('button.main', {}, ''), (e) => { sfx.click(); startCharge(stamp(e)); }, (e) => release(stamp(e))); H.swingB = press(h('button.main', {}, 'Swing'), (e) => swing(stamp(e), false)); H.powB = press(h('button.alt', {}, 'Power'), (e) => swing(stamp(e), true)); H.skip = h('button.main', { onclick: () => send({ type: 'skip' }) }, 'Skip');
   hud.replaceChildren(h('div.bug', {}, h('div', {}, T(1), T(0)), h('div.sit', {}, svg, (H.inn = h('div.inn'))), (H.cnt = h('div.cnt', {}, dots('b', 3), dots('s', 2), dots('o', 2)))),
-    (H.role = h('div.role')), (H.traits = h('div.traits')), h('div.tr', {}, (H.clock = h('b', { css: { font: '900 34px var(--disp)' } })), h('button.btn', { onclick: pause }, 'Menu')), (H.last = h('div.last', { hidden: true })), (H.swing = h('div.swing', { hidden: true })), (H.ars = h('div.arsenal')), (H.pow = h('div.power')), (H.hint = h('div.hint'))); renderHud();
+    (H.role = h('div.role')), (H.traits = h('div.traits')), h('div.tr', {}, (H.clock = h('b', { css: { font: '900 34px var(--disp)' } })), h('button.btn', { onclick: pause }, 'Menu')), (H.last = h('div.last', { hidden: true })), (H.swing = h('div.swing', { hidden: true })), (H.ars = h('div.arsenal')), (H.pow = h('div.power')), (H.pad = h('div.pad')), (H.hint = h('div.hint'))); renderHud();
 }
 function pause() { openModal(h('h2', {}, 'Match menu'), h('p.dim', {}, 'The match keeps going while this is open.'), lineScore(G.state), h('div.acts', {}, h('button.btn.go', { onclick: closeModal }, 'Back to the game'), h('button.btn', { onclick: help }, 'How to play'), settingsButtons(), h('button.btn', { onclick: leave }, 'Forfeit and leave'))); }
 function renderHud() {
@@ -225,10 +234,14 @@ function renderHud() {
   H.r0.textContent = s.score[0]; H.r1.textContent = s.score[1]; H.inn.replaceChildren(h('small', {}, s.top ? 'TOP' : 'BOT'), String(s.inning)); H.bases.forEach((r, i) => r.setAttribute('fill', s.bases[i] ? '#ffc44d' : '#2e2742')); H.svg.setAttribute('aria-label', 'Runners on: ' + (['first', 'second', 'third'].filter((_, i) => s.bases[i]).join(', ') || 'none'));
   [['b', s.balls], ['s', s.strikes], ['o', s.outs]].forEach(([c, n]) => H.cnt.querySelectorAll(`.${c} i`).forEach((e, i) => e.classList.toggle('on', i < n)));
   const wait = G.phase === 'await'; H.role.replaceChildren(h('b', {}, P ? 'You are pitching' : 'You are hitting'), h('span', {}, wait ? (P ? `to ${otherName()}` : `${otherName()} is choosing a pitch`) : ''));
-  const live = G.phase === 'result' && G.res?.kind === 'play'; H.pow.hidden = live || ['charge', 'brawl'].includes(G.phase); H.ars.hidden = !P || H.pow.hidden; H.role.hidden = G.phase === 'brawl'; renderTraits(); H.ars.classList.toggle('many', prof.pitcher.pitches.length > 5); if (P) H.ars.replaceChildren(...prof.pitcher.pitches.map((id, i) => h('button', { css: { '--c': D.PITCHES[id].color }, ...pressed(G.pick === i), onclick: () => pickPitch(i) }, h('kbd', {}, String(i + 1)), D.PITCHES[id].name, h('em', {}, `${D.PITCHES[id].mph}`))), h('p', {}, s.streak >= 2 && prof.pitcher.pitches[G.pick] === s.last ? `They have seen ${s.streak} of these in a row.` : D.PITCHES[prof.pitcher.pitches[G.pick]].blurb), h('p', {}, `Arm: ${Math.round(s.stamina[me])}%`, h('div.meter', {}, h('i', { css: { width: s.stamina[me] + '%', background: s.stamina[me] < 35 ? 'var(--red)' : 'var(--green)' } }))));
+  const live = G.phase === 'result' && G.res?.kind === 'play'; H.pow.hidden = live || ['charge', 'brawl'].includes(G.phase); H.ars.hidden = !P || H.pow.hidden || (touch() && G.phase === 'flight'); H.role.hidden = G.phase === 'brawl'; renderTraits(); H.ars.classList.toggle('many', prof.pitcher.pitches.length > 5); if (P) H.ars.replaceChildren(...prof.pitcher.pitches.map((id, i) => h('button', { css: { '--c': D.PITCHES[id].color }, ...pressed(G.pick === i), onclick: () => pickPitch(i) }, h('kbd', {}, String(i + 1)), D.PITCHES[id].name, h('em', {}, `${D.PITCHES[id].mph}`))), h('p', {}, s.streak >= 2 && prof.pitcher.pitches[G.pick] === s.last ? `They have seen ${s.streak} of these in a row.` : D.PITCHES[prof.pitcher.pitches[G.pick]].blurb), h('p', {}, `Arm: ${Math.round(s.stamina[me])}%`, h('div.meter', {}, h('i', { css: { width: s.stamina[me] + '%', background: s.stamina[me] < 35 ? 'var(--red)' : 'var(--green)' } }))));
   const sig = (P ? D.PITCHER_TYPES[prof.pitcher.type] : D.HITTER_TYPES[prof.hitter.type]).sig, e = Math.round(s.energy[me]), full = e >= 100; H.pow.className = 'power' + (full ? ' full' : '');
-  H.pow.replaceChildren(h('div.h', {}, h('b', {}, sig.name), h('span', {}, s.armed[me] ? 'Armed' : full ? 'Ready' : `${e}%`)), h('div.meter', {}, h('i', { css: { width: e + '%' } })), h('small', {}, sig.blurb), ...(full && !s.armed[me] ? [h('button.btn.on', { onclick: arm }, 'Press Q to arm')] : []));
-  H.hint.textContent = G.phase === 'result' && G.shown && G.res?.play?.result === 'HR' ? (P ? '' : 'Press Space to skip the show') : P ? (wait ? (G.power == null ? 'Aim, hold the left button, let go in the gold arc' : 'Click when the marker crosses the green zone') : '') : D.TEMPOS[G.settings.tempo].ring ? 'Watch which zone lights up, then follow the ball. Click when the gold ring closes on your circle.' : D.TEMPOS[G.settings.tempo].hint ? 'The lit row is where it’s heading. Left click swings. Right click swings harder.' : 'Left click swings. Right click swings harder.'; H.hint.hidden = !H.hint.textContent || (!wait && G.res?.play?.result !== 'HR' && !(!P && G.phase === 'flight'));
+  H.pow.replaceChildren(h('div.h', {}, h('b', {}, sig.name), h('span', {}, s.armed[me] ? 'Armed' : full ? 'Ready' : `${e}%`)), h('div.meter', {}, h('i', { css: { width: e + '%' } })), h('small', {}, sig.blurb), ...(full && !s.armed[me] ? [h('button.btn.on', { onclick: arm }, touch() ? `Arm ${sig.name}` : 'Press Q to arm')] : []));
+  const homer = G.phase === 'result' && G.shown && G.res?.play?.result === 'HR'; if (touch()) { // which buttons are under your thumbs
+    const want = P ? (['await', 'sent'].includes(G.phase) ? [H.throw] : []) : homer ? [H.skip] : ['await', 'flight'].includes(G.phase) || (G.phase === 'result' && !live) ? [H.powB, H.swingB] : [];
+    if (want.length !== H.pad.children.length || want.some((b, i) => H.pad.children[i] !== b)) H.pad.replaceChildren(...want); H.throw.textContent = G.power == null ? 'Hold to throw' : 'Tap on green'; H.throw.classList.toggle('dimmed', !wait); H.throw.classList.toggle('go', G.power != null); for (const b of [H.swingB, H.powB]) b.classList.toggle('dimmed', G.phase !== 'flight' || G.swung); H.pad.hidden = false;
+  } else H.pad.hidden = true;
+  H.hint.textContent = touch() ? (s.stats[s.pitcher].pitches > 4 || !(wait || (!P && G.phase === 'flight')) ? '' : P ? 'Drag anywhere to aim. Hold Throw, let go in the gold arc.' : 'Drag anywhere to move your ring. Tap Swing as the ball arrives.') : G.phase === 'result' && G.shown && G.res?.play?.result === 'HR' ? (P ? '' : 'Press Space to skip the show') : P ? (wait ? (G.power == null ? 'Aim, hold the left button, let go in the gold arc' : 'Click when the marker crosses the green zone') : '') : D.TEMPOS[G.settings.tempo].ring ? 'Watch which zone lights up, then follow the ball. Click when the gold ring closes on your circle.' : D.TEMPOS[G.settings.tempo].hint ? 'The lit row is where it’s heading. Left click swings. Right click swings harder.' : 'Left click swings. Right click swings harder.'; H.hint.hidden = !H.hint.textContent || (!wait && G.res?.play?.result !== 'HR' && !(!P && G.phase === 'flight'));
   const pt = G.pitch?.pitch; H.last.hidden = !(pt && G.res); if (pt) { H.last.style.setProperty('--c', D.PITCHES[pt.type].color); H.last.replaceChildren(h('b', {}, `${Math.round(pt.mph)} mph`), D.PITCHES[pt.type].name); }
 }
 // strengths that are switched on right now; ones that depend on location stay hidden until the pitch
@@ -242,7 +255,16 @@ const arm = () => { if (G && G.phase === 'await' && G.state.energy[G.you] >= 100
 
 // ---------- controls ----------
 const mouse = [innerWidth / 2, innerHeight / 2], stamp = (e) => (e.timeStamp > 0 && Math.abs(performance.now() - e.timeStamp) < 250 ? e.timeStamp : performance.now()) / 1000;
-addEventListener('pointermove', (e) => { mouse[0] = e.clientX; mouse[1] = e.clientY; });
+let drag = null; // the finger that is aiming: it moves the ring like a trackpad, so it never covers what you are looking at
+const GAIN = 1.35;
+function dragAim(e) {
+  const dx = (e.clientX - drag.x) * GAIN, dy = (e.clientY - drag.y) * GAIN; drag.x = e.clientX; drag.y = e.clientY; if (!G || !['await', 'flight'].includes(G.phase) || G.swung || G.power != null) return;
+  const [a, b] = engine.toScreen(...G.aim), [x, y] = engine.toPlate(a + dx, b + dy); if (Number.isFinite(x)) aimAt(x, y);
+}
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') setTouch(true); else if (e.pointerType === 'mouse' && matchMedia('(pointer: fine)').matches) setTouch(false); }, true);
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => { if (drag?.id === e.pointerId) drag = null; });
+addEventListener('pointerup', unlock); // iPhones only allow sound once a finger lifts
+addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') { if (drag?.id === e.pointerId) dragAim(e); return; } mouse[0] = e.clientX; mouse[1] = e.clientY; });
 addEventListener('contextmenu', (e) => { if (screen === 'game') e.preventDefault(); });
 addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
 const RATE = 1 / 1.0;
@@ -253,9 +275,9 @@ const mySweet = () => sweetSpot(D.statsFor(D.PITCHER_TYPES, G.players[G.you].pit
 const marker = (now) => { const u = (now - G.sweep) / D.TEMPOS[G.settings.tempo].sweep; return u < 1 ? -1 + 2 * u : 3 - 2 * u; };
 function lock(now) { if (!G || G.power == null || G.phase !== 'await') return; const acc = clamp(marker(now), -1, 1), good = Math.abs(acc) <= mySweet(); sfx.lock(good); send({ type: 'pitch', pitch: G.players[G.you].pitcher.pitches[G.pick], x: G.aim[0], y: G.aim[1], charge: G.power, acc }); G.power = null; G.phase = 'sent'; G.locked = { acc, good, at: now }; renderHud(); }
 function release(now) { if (!G || G.charge == null) return; const c = clamp((now - G.charge) * RATE, 0, 1); G.charge = null; if (c < 0.12 || G.phase !== 'await') return; G.power = c; G.sweep = now; renderHud(); }
-function swing(now, power) { if (!canAct() || G.phase !== 'flight' || pitching() || G.swung) return; const t = now - engine.p.t0; if (t < 0 || t > G.pitch.pitch.T + 0.12) return; G.swung = true; send({ type: 'swing', id: G.pitch.id, t, x: G.aim[0], y: G.aim[1], power }); engine.doSwing(t, G.aim[0], G.aim[1], power); }
-view.addEventListener('pointerdown', (e) => { mouse[0] = e.clientX; mouse[1] = e.clientY; if (!G) return; if (G.phase === 'brawl') return punch(e.button === 2 ? 'hook' : 'jab'); if (G.power == null) updateAim(); const n = stamp(e); if (pitching()) { if (e.button === 0) startCharge(n); } else swing(n, e.button === 2 || e.shiftKey); });
-addEventListener('pointerup', (e) => { if (e.button === 0) release(stamp(e)); });
+function swing(now, power) { if (!canAct() || G.phase !== 'flight' || pitching() || G.swung) return; const t = now - engine.p.t0; if (t < 0 || t > G.pitch.pitch.T + 0.12) return; G.swung = true; if (touch()) renderHud(); send({ type: 'swing', id: G.pitch.id, t, x: G.aim[0], y: G.aim[1], power }); engine.doSwing(t, G.aim[0], G.aim[1], power); }
+view.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { drag ??= { id: e.pointerId, x: e.clientX, y: e.clientY }; return; } mouse[0] = e.clientX; mouse[1] = e.clientY; if (!G) return; if (G.phase === 'brawl') return punch(e.button === 2 ? 'hook' : 'jab'); if (G.power == null) updateAim(); const n = stamp(e); if (pitching()) { if (e.button === 0) startCharge(n); } else swing(n, e.button === 2 || e.shiftKey); });
+addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch' && e.button === 0) release(stamp(e)); });
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && G && G.phase !== 'over') return modal.hidden ? pause() : closeModal(); if (e.target.matches?.('input') || !canAct() || e.repeat) return;
   const key = e.key.toLowerCase(); if (G.phase === 'charge' && key === 'f' && H.ask) return H.ask.querySelector('button').click();
@@ -265,7 +287,8 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (e.code === 'Space') { if (G?.phase === 'brawl') { G.block = false; punch('drop'); } else release(stamp(e)); } });
 addEventListener('blur', () => { if (G) { G.charge = null; if (G.block) { G.block = false; punch('drop'); } } });
-function updateAim() { if (!G || !['await', 'flight'].includes(G.phase) || G.swung || G.power != null) return; const lim = pitching() ? 0.95 : 0.65, [x, y] = engine.toPlate(...mouse); if (Number.isFinite(x)) G.aim = [clamp(x, -lim, lim), clamp(y, 0.2, 1.65)]; }
+function aimAt(x, y) { const lim = pitching() ? 0.95 : 0.65; G.aim = [clamp(x, -lim, lim), clamp(y, 0.2, 1.65)]; }
+function updateAim() { if (touch() || !G || !['await', 'flight'].includes(G.phase) || G.swung || G.power != null) return; const [x, y] = engine.toPlate(...mouse); if (Number.isFinite(x)) aimAt(x, y); }
 
 // ---------- overlay: zone, reticles, marks ----------
 const cx = over.getContext('2d');
@@ -300,10 +323,10 @@ function drawOver(now) {
 
 // The release slider. It is on screen the whole time you pitch: dim while you build power, bright once the marker is moving.
 function drawRelease(m, done) {
-  const live = done || G.power != null, x = innerWidth / 2, w = Math.min(190, innerWidth * 0.16), s = mySweet() * w, Y = innerHeight - 128, bar = (c, a) => { cx.fillStyle = c; cx.fillRect(x - a, Y - 11, a * 2, 22); };
+  const live = done || G.power != null, side = touch() && innerHeight > innerWidth, room = innerWidth - 156, x = side ? room / 2 + 6 : innerWidth / 2, w = side ? Math.min(150, room / 2 - 18) : touch() ? Math.min(170, innerWidth * 0.17) : Math.min(190, innerWidth * 0.16), s = mySweet() * w, Y = side ? H.pow.getBoundingClientRect().bottom - 78 : innerHeight - (touch() ? 44 : 128), bar = (c, a) => { cx.fillStyle = c; cx.fillRect(x - a, Y - 11, a * 2, 22); };
   cx.fillStyle = '#14111f'; cx.fillRect(x - w - 12, Y - 50, w * 2 + 24, 74); cx.globalAlpha = live ? 1 : 0.5; bar('#ff5436', w); bar('#ffc44d', Math.min(w, s * 2.4)); bar('#6fe08c', s); cx.globalAlpha = 1;
   const X = x + clamp(m, -1, 1) * w; cx.fillStyle = '#14111f'; cx.fillRect(X - 6, Y - 18, 12, 36); cx.fillStyle = '#fff'; cx.fillRect(X - 4, Y - 16, 8, 32);
-  cx.font = '900 24px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = done ? (done.good ? '#6fe08c' : '#ffc44d') : live ? '#fff' : '#b9adc4'; cx.fillText(done ? (G.pitch?.pitch.perfect && G.phase !== 'sent' ? `PERFECT PITCH${G.pitch.hot > 1 ? ` x${G.pitch.hot}` : ''}` : done.good ? 'GOOD RELEASE' : done.acc < 0 ? 'EARLY, IT WILL SAIL' : 'LATE, IT WILL DIVE') : live ? 'CLICK ON GREEN' : 'RELEASE', x, Y - 24);
+  cx.font = `900 ${side ? 20 : 24}px "Big Shoulders Display"`; cx.textAlign = 'center'; cx.fillStyle = done ? (done.good ? '#6fe08c' : '#ffc44d') : live ? '#fff' : '#b9adc4'; cx.fillText(done ? (G.pitch?.pitch.perfect && G.phase !== 'sent' ? `PERFECT PITCH${G.pitch.hot > 1 ? ` x${G.pitch.hot}` : ''}` : done.good ? 'GOOD RELEASE' : done.acc < 0 ? 'EARLY, IT WILL SAIL' : 'LATE, IT WILL DIVE') : live ? (touch() ? 'TAP ON GREEN' : 'CLICK ON GREEN') : 'RELEASE', x, Y - 24);
 }
 
 // ---------- loop ----------

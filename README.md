@@ -28,6 +28,8 @@ Any other host that runs Node 18 or newer also works: start command `node server
 | Signature | `Q` when the meter is full |
 | Menu | `Esc` |
 
+On a phone or tablet the game switches to touch: drag anywhere to aim, then use the Throw, Swing, Power, Jab, Haymaker and Block buttons. It works upright or sideways.
+
 ## House rules
 
 A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends the match. Extra innings start with a runner on second.

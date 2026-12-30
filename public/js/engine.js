@@ -27,10 +27,10 @@ export class Engine {
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.037, 20, 14), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.55, roughness: 0.5, transparent: true })); this.ball.castShadow = true;
     this.trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false }), TRAIL); this.trail.frustumCulled = false; this.trailCol = new THREE.Color(); this.hist = [];
     this.sparks = this.makeSparks(1400); this.actors.add(this.ball, this.trail, this.sparks.pts); this.ball.visible = false;
-    this.setQuality(localStorage.getItem('bv-quality') || 'high'); addEventListener('resize', () => this.resize()); [() => bodyGeo(false), () => headGeo(false), fistGeo, shoeGeo, gloveGeo, () => bodyGeo(true), () => headGeo(true)].forEach((g, i) => setTimeout(g, 600 + i * 350)); // shape the athletes while the menu is up
+    this.phone = matchMedia('(pointer: coarse)').matches; this.setQuality(localStorage.getItem('bv-quality') || (this.phone ? 'medium' : 'high')); addEventListener('resize', () => this.resize()); [() => bodyGeo(false), () => headGeo(false), fistGeo, shoeGeo, gloveGeo, () => bodyGeo(true), () => headGeo(true)].forEach((g, i) => setTimeout(g, 600 + i * 350)); // shape the athletes while the menu is up
   }
   setQuality(q) { this.quality = q; localStorage.setItem('bv-quality', q); this.bloom.enabled = q !== 'low'; this.r.shadowMap.enabled = q !== 'low'; this.map?.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize(); }
-  resize() { const w = innerWidth || 1280, h = innerHeight || 720, p = Math.min(devicePixelRatio || 1, { low: 0.75, medium: 1, high: 1.5 }[this.quality]); this.r.setPixelRatio(p); this.r.setSize(w, h, false); this.composer.setPixelRatio(p); this.composer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  resize() { const w = innerWidth || 1280, h = innerHeight || 720, p = Math.min(devicePixelRatio || 1, (this.phone ? { low: 1, medium: 1.5, high: 2 } : { low: 0.75, medium: 1, high: 1.5 })[this.quality]); this.r.setPixelRatio(p); this.r.setSize(w, h, false); this.composer.setPixelRatio(p); this.composer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   now() { return performance.now() / 1000; }
 
   setMap(id) {
@@ -248,10 +248,10 @@ export class Engine {
   flush(n) { this.trail.count = n; this.trail.instanceMatrix.needsUpdate = true; if (this.trail.instanceColor) this.trail.instanceColor.needsUpdate = true; }
 
   stepCamera(now, t, dt) {
-    let e, l, f, k = 3.2; const F = MAPS[this.map.id].fence, b = this.ball.position;
+    let e, l, f, k = 3.2; const F = MAPS[this.map.id].fence, b = this.ball.position, up = this.cam.aspect < 0.9, low = !up && innerHeight < 520; // a phone held upright, or sideways
     switch (this.mode) {
-      case 'bat': e = [-this.bSide * 0.12, 1.42, 4.1]; l = [0, 1.32, -17]; f = 36; k = 5; break;
-      case 'pitch': if (this.p) { e = [1.75, 3.0, -26.5]; l = [0, 1.35, 0]; f = 21; k = 7; } else { e = [0.7, 2.35, -20.4]; l = [0, 0.95, 0]; f = 13.5; k = 4.5; } break;
+      case 'bat': e = [-this.bSide * 0.12, 1.42, 4.1]; l = [0, 1.32, -17]; f = up ? 50 : low ? 29 : 36; k = 5; if (low) l[1] = 0.95; break;
+      case 'pitch': if (this.p) { e = [1.75, 3.0, -26.5]; l = [0, up ? 0 : 1.35, 0]; f = up ? 19 : low ? 17 : 21; k = 7; } else { e = [0.7, 2.35, -20.4]; l = [0, up ? 0.75 : 0.95, 0]; f = up ? 11 : low ? 9.5 : 13.5; k = 4.5; } break;
       case 'play': {
         e = [b.x * 0.3, 8 + b.y * 0.12, 15 + b.z * 0.5]; l = [b.x, b.y * 0.85 + 0.5, b.z]; f = 44; k = 4.2; const pl = this.play?.m.play, h = this.play ? now - this.play.at : 0;
         if (pl?.result === 'HR' && this.enc?.home) { const s = now - this.enc.home; e = [Math.sin(s * 0.35) * 2.4, 1.75, -6.4]; l = [0, 1.05 + this.runners[0].root.position.y * 0.45, 0]; f = 32; k = 4; }
@@ -264,10 +264,10 @@ export class Engine {
       case 'tour': { const a = t * 0.1; e = [Math.sin(a) * 24, 9 + Math.sin(t * 0.2) * 3, 12 + Math.cos(a) * 9]; l = [Math.sin(a) * -20, 14, -F]; f = 56; k = 1.6; break; }
       default: { const a = Math.sin(t * 0.07) * 0.55; e = [Math.sin(a) * 30, 7.5, 6 + Math.cos(a) * 8]; l = [-Math.sin(a) * 60, 21, -F]; f = 58; k = 2; }
     }
+    if (this.cam.aspect < 1.4 && !(up && (this.mode === 'bat' || this.mode === 'pitch'))) f *= (1.4 / this.cam.aspect) ** 0.7; // keep framing on narrow windows
     const g = this.snap ? 1 : 1 - Math.exp(-k * dt); this.snap = false; this.eye.lerp(v3(e), g); this.look.lerp(v3(l), g); this.fov += (f - this.fov) * g; this.shake *= Math.exp(-7 * dt);
     this.cam.position.copy(this.eye); const s = this.shake; if (s > 0.002) this.cam.position.add(v3([(Math.random() - 0.5) * s, (Math.random() - 0.5) * s, 0])); this.cam.lookAt(this.look);
-    // keep framing on narrow windows
-    const fv = this.cam.aspect < 1.4 ? this.fov * (1.4 / this.cam.aspect) ** 0.7 : this.fov; if (Math.abs(this.cam.fov - fv) > 1e-3) { this.cam.fov = fv; this.cam.updateProjectionMatrix(); }
+    const fv = this.fov; if (Math.abs(this.cam.fov - fv) > 1e-3) { this.cam.fov = fv; this.cam.updateProjectionMatrix(); }
   }
   // screen <-> strike zone plane (z = 0)
   toScreen(x, y, z = 0) { const v = new THREE.Vector3(x, y, z).project(this.cam); return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight]; }
