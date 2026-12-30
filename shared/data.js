@@ -25,8 +25,37 @@ export const PITCHES = {
   splitter: { name: 'Splitter', short: 'SP', mph: 87, arm: 0.06, rise: -0.5, wild: 0.35, cost: 1.15, color: '#6f8dff', blurb: 'Tumbles at the last instant.' },
   screw: { name: 'Screwball', short: 'SC', mph: 80, arm: 0.5, rise: -0.3, wild: 0.35, cost: 1.2, color: '#c07bff', blurb: 'Bends the wrong way.' },
   knuckle: { name: 'Knuckleball', short: 'KN', mph: 69, arm: 0, rise: -0.1, wild: 0.7, cost: 0.5, wobble: 0.24, color: '#ff7bc8', blurb: 'Nobody knows. Not even you.' },
+  two: { name: 'Two-Seam', short: 'FT', mph: 94, arm: 0.18, rise: -0.06, wild: 0.05, cost: 0.95, color: '#ff7f6b', blurb: 'A fastball that runs back over the edge.' },
+  riser: { name: 'Riser', short: 'RI', mph: 92, arm: 0.02, rise: 0.36, wild: 0.2, cost: 1.15, color: '#ffe9a8', blurb: 'Climbs over the bat. Aim it up.' },
+  splinker: { name: 'Splinker', short: 'SK', mph: 92, arm: 0.2, rise: -0.4, wild: 0.35, cost: 1.25, color: '#e8743b', blurb: 'Half splitter, half sinker. Hard on the arm.' },
+  sweeper: { name: 'Sweeper', short: 'SW', mph: 82, arm: -0.72, rise: 0, wild: 0.3, cost: 1.05, color: '#9be84a', blurb: 'Starts at the hip, ends across the plate.' },
+  slurve: { name: 'Slurve', short: 'SV', mph: 80, arm: -0.46, rise: -0.46, wild: 0.25, cost: 1.0, color: '#2fc7a1', blurb: 'Sweeps and drops together.' },
+  kcurve: { name: 'Knuckle Curve', short: 'KC', mph: 83, arm: -0.08, rise: -0.6, wild: 0.3, cost: 1.1, color: '#37d6c8', blurb: 'A harder curve that falls straight down.' },
+  circle: { name: 'Circle Change', short: 'CC', mph: 79, arm: 0.36, rise: -0.32, wild: 0.2, cost: 0.85, color: '#58a6ff', blurb: 'Slow, and it fades off the arm side.' },
+  fork: { name: 'Forkball', short: 'FO', mph: 82, arm: 0, rise: -0.72, wild: 0.45, cost: 1.2, color: '#8f7bff', blurb: 'Drops like a stone. Hard to keep up.' },
+  eephus: { name: 'Eephus', short: 'EP', mph: 56, arm: 0, rise: -0.2, wild: 0.3, cost: 0.4, arc: 3, color: '#ffffff', blurb: 'A lob from another century. Use it once.' },
 };
-export const REPERTOIRE_SIZE = 5;
+// A mix is three to seven pitches. Focus points make single pitches better, and a smaller mix gets more of them.
+export const MIX_MIN = 3, MIX_MAX = 7, FOCUS_MAX = 3;
+export const focusPoints = (n) => 12 - n;
+export const focusMods = (lv = 0) => ({ mph: lv * 0.5, spread: 1 - lv * 0.09, brk: 1 + lv * 0.05 });
+export const MIXES = {
+  power: { name: 'Power', blurb: 'Hard and up, with one slow surprise.', pitches: ['four', 'riser', 'cutter', 'splitter', 'change'] },
+  ground: { name: 'Ground ball', blurb: 'Everything sinks.', pitches: ['two', 'sinker', 'splinker', 'fork', 'slider'] },
+  spin: { name: 'Spin doctor', blurb: 'Breaks in every direction.', pitches: ['four', 'sweeper', 'slurve', 'kcurve', 'curve', 'screw'] },
+  slow: { name: 'Junkballer', blurb: 'Nothing arrives when they expect.', pitches: ['two', 'circle', 'knuckle', 'eephus', 'slurve'] },
+  closer: { name: 'Three-pitch closer', blurb: 'Few pitches, all of them sharp.', pitches: ['four', 'sweeper', 'splitter'] },
+  sink: { name: 'Kitchen sink', blurb: 'Seven looks. Good luck guessing.', pitches: ['four', 'sinker', 'cutter', 'slider', 'curve', 'circle', 'knuckle'] },
+};
+// Makes any mix legal. No focus at all means nobody has chosen yet, so the points are spread evenly.
+export function cleanMix(p, fallback) {
+  const picks = Array.isArray(p?.pitches) ? [...new Set(p.pitches)].filter((k) => own(PITCHES, k)).slice(0, MIX_MAX) : [];
+  if (picks.length < MIX_MIN) for (const k of fallback) if (picks.length < fallback.length && !picks.includes(k)) picks.push(k);
+  const focus = {}, given = p?.focus && typeof p.focus === 'object' ? p.focus : null; let left = focusPoints(picks.length);
+  if (given) for (const k of picks) { const n = Math.max(0, Math.min(FOCUS_MAX, left, Math.floor(Number(own(given, k) ? given[k] : 0)) || 0)); if (n) { focus[k] = n; left -= n; } }
+  else for (let i = 0; left > 0 && i < picks.length * FOCUS_MAX; i++, left--) { const k = picks[i % picks.length]; focus[k] = (focus[k] || 0) + 1; }
+  return { pitches: picks, focus };
+}
 
 export const P_STATS = { velocity: 'Velocity', control: 'Control', movement: 'Movement', stamina: 'Stamina' };
 export const H_STATS = { contact: 'Contact', power: 'Power', speed: 'Speed', eye: 'Eye' };
@@ -187,9 +216,7 @@ export function cleanProfile(p) {
   const name = String(p?.name ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, 14) || d.name;
   const pitcher = cleanPart(PITCHER_TYPES, PITCHER_PERKS, p?.pitcher, d.pitcher);
   pitcher.slot = own(SLOTS, p?.pitcher?.slot) ? p.pitcher.slot : d.pitcher.slot;
-  const picks = Array.isArray(p?.pitcher?.pitches) ? [...new Set(p.pitcher.pitches)].filter((k) => own(PITCHES, k)) : [];
-  for (const k of [...d.pitcher.pitches, ...Object.keys(PITCHES)]) if (picks.length < REPERTOIRE_SIZE && !picks.includes(k)) picks.push(k);
-  pitcher.pitches = picks.slice(0, REPERTOIRE_SIZE);
+  Object.assign(pitcher, cleanMix(p?.pitcher, d.pitcher.pitches));
   return {
     name,
     look: {

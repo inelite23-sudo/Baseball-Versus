@@ -39,7 +39,7 @@ export function buildPitch({ type, x, y, charge, acc = 0, stats, stamina, hand, 
     perfect, brk: [P.arm * A.arm * h * mv, (P.rise * A.rise + A.lift - (sig === 'groundskeeper' ? 0.45 : 0)) * mv],
     wob: P.wobble ? [P.wobble * mv, rng() * 6.28, 1.4 + rng() * 0.9] : null,
     worm: sig === 'bender' ? (rng() < 0.5 ? -0.55 : 0.55) : 0,
-    ghost: sig === 'illusionist', fire: sig === 'flamethrower', laser: sig === 'surgeon',
+    arc: P.arc, ghost: sig === 'illusionist', fire: sig === 'flamethrower', laser: sig === 'surgeon',
   };
   return pitch;
 }
@@ -48,7 +48,7 @@ export function pitchPos(p, t, out = [0, 0, 0]) {
   const s = t / p.T, k = Math.min(s, 1), late = Math.pow(k, 2.3);
   // straight line toward (target - break), then the break arrives late
   let x = p.rel[0] + (p.target[0] - p.brk[0] - p.rel[0]) * s + p.brk[0] * late;
-  let y = p.rel[1] + (p.target[1] - p.brk[1] - p.rel[1]) * s + p.brk[1] * late + 1.1 * k * (1 - k) * p.T;
+  let y = p.rel[1] + (p.target[1] - p.brk[1] - p.rel[1]) * s + p.brk[1] * late + (p.arc || 1.1) * k * (1 - k) * p.T;
   if (p.wob) {
     const env = Math.sin(Math.PI * k) * p.wob[0];
     x += env * Math.sin(k * 6.28 * p.wob[2] + p.wob[1]); y += env * 0.6 * Math.cos(k * 6.28 * p.wob[2] * 0.8 + p.wob[1]);

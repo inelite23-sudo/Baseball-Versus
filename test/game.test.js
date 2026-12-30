@@ -4,7 +4,7 @@ import { WebSocket } from '../server/vendor/ws/wrapper.mjs';
 import { createGame } from '../server/index.js';
 import { Room } from '../server/room.js';
 import { makeBot } from '../server/bot.js';
-import { cleanProfile, BONUS_POINTS, PITCHES, MAPS, statsFor, PITCHER_TYPES } from '../shared/data.js';
+import { cleanProfile, BONUS_POINTS, PITCHES, MIXES, MAPS, statsFor, PITCHER_TYPES } from '../shared/data.js';
 import { advance, walk, buildPitch, pitchPos, resolveSwing, SWING_LEAD } from '../shared/physics.js';
 
 test('hostile profiles are rebuilt from safe values', () => {
@@ -14,6 +14,15 @@ test('hostile profiles are rebuilt from safe values', () => {
   assert.equal(p.pitcher.pitches.length, 5); assert.equal(new Set(p.pitcher.pitches).size, 5);
   assert.ok(Object.values(p.pitcher.bonus).reduce((a, b) => a + b, 0) <= BONUS_POINTS);
   assert.doesNotThrow(() => cleanProfile(undefined));
+});
+test('pitch mixes stay legal', () => {
+  const mix = (pitcher) => cleanProfile({ pitcher }).pitcher, sum = (m) => Object.values(m.focus).reduce((a, b) => a + b, 0);
+  const all = mix({ pitches: Object.keys(PITCHES), focus: Object.fromEntries(Object.keys(PITCHES).map((k) => [k, 99])) });
+  assert.equal(all.pitches.length, 7); assert.equal(sum(all), 5); assert.ok(Object.values(all.focus).every((n) => n <= 3));
+  const three = mix({ pitches: ['eephus', 'fork', 'two'] }); assert.deepEqual(three.pitches, ['eephus', 'fork', 'two']); assert.equal(sum(three), 9);
+  assert.equal(sum(mix({ pitches: ['four', 'fork', 'two'], focus: {} })), 0, 'choosing no focus is respected');
+  assert.deepEqual(mix({ pitches: ['four', 'fork', 'two'], focus: { four: -4, fork: 'x', curve: 3, __proto__: { two: 2 } } }).focus, {});
+  for (const m of Object.values(MIXES)) assert.deepEqual(mix({ pitches: m.pitches }).pitches, m.pitches);
 });
 test('every pitch lands on its target', () => {
   for (const type in PITCHES) for (const sig of [null, 'bender', 'illusionist']) {

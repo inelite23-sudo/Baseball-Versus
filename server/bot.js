@@ -13,7 +13,7 @@ export function botProfile() {
   return {
     name: pick(['ORBIT-9', 'Big Dipper', 'Vega', 'Null', 'Comet Kid', 'Rigel', 'Dusty Nova']),
     look: { build: pick(Object.keys(BUILDS)), dance: pick(Object.keys(CELEBRATIONS)), body: pick(['android', 'void', 'crystal', 'human']), helmet: pick(['cap', 'visor', 'horns', 'halo', 'fin']), bat: pick(['ash', 'neon', 'obsidian', 'plasma']), skin: pick(SKINS), primary: pick(COLORS.slice(3, 8)), secondary: pick(COLORS.slice(8)), glow: pick(['#ffd23d', '#7dffb0', '#ff7bc8']), number: Math.floor(Math.random() * 99), throws: pick(['R', 'R', 'L']), bats: pick(['R', 'R', 'L']) },
-    pitcher: { type: pt, perk: pick(Object.keys(PITCHER_PERKS)), slot: pick(['three', 'three', 'over', 'side', 'under']), bonus: { control: 3, velocity: 2, movement: 1 }, pitches: ['four', ...Object.keys(PITCHES).filter((k) => k !== 'four').sort(() => Math.random() - 0.5).slice(0, 4)] },
+    pitcher: { type: pt, perk: pick(Object.keys(PITCHER_PERKS)), slot: pick(['three', 'three', 'over', 'side', 'under']), bonus: { control: 3, velocity: 2, movement: 1 }, pitches: ['four', ...Object.keys(PITCHES).filter((k) => k !== 'four').sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 3))] },
     hitter: { type: ht, perk: pick(Object.keys(HITTER_PERKS)), bonus: { contact: 3, power: 2, speed: 1 } },
   };
 }

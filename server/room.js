@@ -1,4 +1,4 @@
-import { MAPS, TEMPOS, INNINGS, PITCHES, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, cleanProfile } from '../shared/data.js';
+import { MAPS, TEMPOS, INNINGS, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, cleanProfile } from '../shared/data.js';
 import { hitterMods, pitcherMods, situation } from '../shared/traits.js';
 import { Brawl } from './brawl.js';
 import { buildPitch, resolveSwing, simulateHit, resolvePlay, advance, walk, isStrike, isPainted, homeToFirst, WINDUP } from '../shared/physics.js';
@@ -137,6 +137,7 @@ export class Room {
     const x = num(m.x, -1, 1, 0), y = num(m.y, 0.15, 1.7, 0.85), charge = num(m.charge, 0.1, 1, 0.5);
     const ctx = { ...situation(g, this.seats.map((s) => s.profile), this.settings.innings), type, aimX: x, aimY: y, aimIn: x * inSide };
     g.pm = pitcherMods(PITCHER_TYPES[pp.pitcher.type], pp.pitcher.perk, ctx); g.ctx = ctx;
+    const fm = focusMods(pp.pitcher.focus[type]); g.pm.mph += fm.mph; g.pm.spread *= fm.spread; g.pm.brk *= fm.brk;
     g.streak = g.last === type ? g.streak + 1 : 1; g.offspeed = g.last && Math.abs(PITCHES[g.last].mph - PITCHES[type].mph) >= 9; g.last = type;
     if (g.sigP === 'workhorse') g.stamina[g.pitcher] = Math.min(100, g.stamina[g.pitcher] + 40);
     if (g.dazed[g.pitcher] > 0) { g.dazed[g.pitcher]--; g.pm.spread *= 1.35; }

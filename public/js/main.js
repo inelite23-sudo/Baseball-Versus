@@ -127,8 +127,9 @@ function openModal(...kids) { modal.replaceChildren(h('div.box', {}, ...kids)); 
 const closeModal = () => { modal.hidden = true; };
 function help() {
   openModal(h('h2', {}, 'How to play'), h('dl', {},
-    h('dt', {}, 'Pitching'), h('dd', {}, 'Pick a pitch with 1 to 5. Aim with the mouse. Hold the left button to build power and let go in the gold arc. Then click again when the marker crosses the green zone. Early sails high, late dives low. Filling past the gold throws harder but wanders and tires your arm.'),
+    h('dt', {}, 'Pitching'), h('dd', {}, 'Pick a pitch with the number keys. Aim with the mouse. Hold the left button to build power and let go in the gold arc. Then click again when the marker crosses the green zone. Early sails high, late dives low. Filling past the gold throws harder but wanders and tires your arm.'),
     h('dt', {}, 'Perfect pitches'), h('dd', {}, 'Hit the gold arc and the green zone together and the pitch is faster, sharper and goes almost exactly where you aimed. String them together for more energy. Strikes on the edge of the zone are harder to hit well, and strikeouts give the most energy.'),
+    h('dt', {}, 'Your pitch mix'), h('dd', {}, 'Choose three to seven pitches in the locker room, put them in any order, and spend focus points to make your favourites faster, sharper and more accurate. A smaller mix gets more points but is easier to guess. You can save up to six mixes.'),
     h('dt', {}, 'Mixing it up'), h('dd', {}, 'Throw the same pitch three times running and it gets easier to time. A big change of speed makes it harder. Dots show which way each pitch will move.'),
     h('dt', {}, 'Hitting'), h('dd', {}, 'Move the ring to where the ball will cross. Left click swings. Right click swings harder with a smaller ring and tighter timing. Do nothing to take the pitch. Before each pitch part of the strike zone lights up, then goes dark when the ball is thrown: one box on Rookie, a whole row on Pro, nothing on Legend. A pitch off the plate lights the nearest part.'),
     h('dt', {}, 'Perfect Perfect'), h('dd', {}, 'After a swing you see your timing and your contact. Swing on time with the ball in the middle of your ring and it is Perfect Perfect, the best way to hit a home run. Anything less loses power fast.'),
@@ -138,10 +139,33 @@ function help() {
     h('dt', {}, 'Hit by a pitch'), h('dd', {}, 'You can take your base or charge the mound. Jabs stop haymakers, blocks stop jabs, haymakers break blocks.'),
     h('dt', {}, 'Fielding'), h('dd', {}, 'Fielders and runners play on their own. You only ever control the pitcher or the hitter.')), h('div.acts', {}, h('button.btn.go', { onclick: closeModal }, 'Got it')));
 }
+// ---------- pitch mixes ----------
+let mixes = []; try { mixes = JSON.parse(localStorage.getItem('bv-mixes')).filter((m) => m?.name).slice(0, 6).map((m) => ({ name: String(m.name).slice(0, 16), ...D.cleanMix(m, D.DEFAULT_PROFILE.pitcher.pitches) })); } catch { mixes = []; }
+const keepMixes = () => localStorage.setItem('bv-mixes', JSON.stringify(mixes));
+function pitchTab(set) {
+  const P = profile.pitcher, n = P.pitches.length, left = D.focusPoints(n) - Object.values(P.focus).reduce((a, b) => a + b, 0), same = (m) => m.pitches.join() === P.pitches.join() && (!m.focus || P.pitches.every((k) => (m.focus[k] || 0) === (P.focus[k] || 0)));
+  const swap = (i, j) => { const a = [...P.pitches]; [a[i], a[j]] = [a[j], a[i]]; P.pitches = a; }, load = (m) => set(() => { P.pitches = [...m.pitches]; P.focus = m.focus && { ...m.focus }; });
+  const name = h('input', { type: 'text', maxLength: 16, placeholder: 'Name this mix', 'aria-label': 'Name this mix', onkeydown: (e) => e.key === 'Enter' && save() });
+  const save = () => {
+    const nm = name.value.trim(); if (!nm) { toast('Give the mix a name first.'); return name.focus(); }
+    const at = mixes.findIndex((m) => m.name.toLowerCase() === nm.toLowerCase()), m = { name: nm, pitches: [...P.pitches], focus: { ...P.focus } };
+    if (at >= 0) mixes[at] = m; else if (mixes.length >= 6) return toast('You have six saved mixes. Delete one first.'); else mixes.push(m);
+    keepMixes(); sfx.pick(); toast(`Saved ${nm}.`); locker();
+  };
+  return [
+    h('div', {}, h('label.f', {}, `Your mix: ${n} pitches. Focus points left: ${left}`), h('p.dim', {}, 'Focus makes a pitch faster, sharper and more accurate. A smaller mix gets more points.'),
+      h('div.mix', {}, P.pitches.map((id, i) => { const p = D.PITCHES[id], f = P.focus[id] || 0; return h('div.mixrow', { css: { '--c': p.color } }, h('kbd', {}, String(i + 1)), h('b', {}, p.name), h('div.pips', { role: 'img', 'aria-label': `Focus ${f} of ${D.FOCUS_MAX}` }, Array.from({ length: D.FOCUS_MAX }, (_, k) => h('i' + (k < f ? '.b' : '')))),
+        h('div.step', {}, h('button', { disabled: !f, 'aria-label': `Less focus on ${p.name}`, onclick: set(() => { P.focus[id] = f - 1; }) }, '−'), h('button', { disabled: !left || f >= D.FOCUS_MAX, 'aria-label': `More focus on ${p.name}`, onclick: set(() => { P.focus[id] = f + 1; }) }, '+'), h('button', { disabled: !i, 'aria-label': `Move ${p.name} up`, onclick: set(() => swap(i, i - 1)) }, '↑'), h('button', { disabled: i === n - 1, 'aria-label': `Move ${p.name} down`, onclick: set(() => swap(i, i + 1)) }, '↓'), h('button', { disabled: n <= D.MIX_MIN, 'aria-label': `Remove ${p.name}`, onclick: set(() => { P.pitches = P.pitches.filter((k) => k !== id); }) }, '×'))); })),
+      h('div.saver', {}, name, h('button.btn', { onclick: save }, 'Save mix'))),
+    mixes.length > 0 && h('div', {}, h('label.f', {}, 'Saved mixes'), h('div.chips', {}, mixes.map((m, i) => h('div.saved', {}, h('button.btn' + (same(m) ? '.on' : ''), { ...pressed(same(m)), onclick: load(m) }, m.name), h('button.btn', { 'aria-label': `Delete ${m.name}`, onclick: () => { mixes.splice(i, 1); keepMixes(); locker(); } }, '×'))))),
+    h('div', {}, h('label.f', {}, 'Ready-made mixes'), h('div.pitchpick', {}, Object.values(D.MIXES).map((m) => h('button.card.small', { ...pressed(same(m)), onclick: load(m) }, h('b', {}, m.name), h('small', {}, m.blurb))))),
+    h('div', {}, h('label.f', {}, `All pitches: tap to add or remove, ${D.MIX_MIN} to ${D.MIX_MAX} in a mix`), h('div.pitchpick', {}, Object.entries(D.PITCHES).map(([id, p]) => { const has = P.pitches.includes(id); return h('button.card', { ...pressed(has), css: { '--c': p.color }, onclick: () => { if (has ? n <= D.MIX_MIN : n >= D.MIX_MAX) return toast(has ? `A mix needs at least ${D.MIX_MIN} pitches.` : `A mix holds ${D.MIX_MAX} pitches. Remove one first.`); set(() => { P.pitches = has ? P.pitches.filter((k) => k !== id) : [...P.pitches, id]; })(); } }, h('b', {}, p.name), h('small', {}, `${p.mph} mph. ${p.blurb}`)); }))),
+  ].filter(Boolean);
+}
 let tab = 'look';
 function locker(t = tab) {
   tab = t; const top = ui.querySelector('.scroll')?.scrollTop || 0, same = screen === 'locker' && ui.dataset.tab === t; screen = 'locker'; ui.dataset.tab = t;
-  engine.setMode('locker'); engine.showcase(profile.look, t === 'pitcher' || t === 'look' ? 'pitcher' : t === 'dance' ? 'dance' : 'hitter', profile.name, profile.pitcher.slot); if (engine.show) engine.show.dance = profile.look.dance;
+  engine.setMode('locker'); engine.showcase(profile.look, ['pitcher', 'pitches', 'look'].includes(t) ? 'pitcher' : t === 'dance' ? 'dance' : 'hitter', profile.name, profile.pitcher.slot); if (engine.show) engine.show.dance = profile.look.dance;
   const L = profile.look, set = (f) => () => { f(); profile = D.cleanProfile(profile); saveProfile(); sfx.pick(); locker(); };
   const sw = (list, key, label) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, list.map((c) => h('button.sw', { css: { '--c': c }, ...pressed(L[key] === c), 'aria-label': `${label} ${c}`, onclick: set(() => (L[key] = c)) }))));
   const chips = (set_, key, label) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, Object.entries(set_).map(([id, o]) => h('button.btn' + (L[key] === id ? '.on' : ''), { ...pressed(L[key] === id), onclick: set(() => (L[key] = id)) }, o.name))));
@@ -156,11 +180,12 @@ function locker(t = tab) {
     h('div.two', {}, h('div', {}, h('label.f', { htmlFor: 'pn' }, 'Name'), h('input', { id: 'pn', type: 'text', maxLength: 14, value: profile.name, onchange: (e) => { profile = D.cleanProfile({ ...profile, name: e.target.value }); saveProfile(); e.target.value = profile.name; } })), h('div', {}, h('label.f', { htmlFor: 'nn' }, 'Jersey number'), h('input', { id: 'nn', type: 'number', min: 0, max: 99, value: L.number, onchange: (e) => set(() => (L.number = e.target.value))() }))),
     pickOne('Build', D.BUILDS, L.build, (id) => (L.build = id)), chips(D.BODIES, 'body', 'Body'), chips(D.HELMETS, 'helmet', 'Headgear'), chips(D.BATS, 'bat', 'Bat'), sw(D.COLORS, 'primary', 'Jersey'), sw(D.COLORS, 'secondary', 'Trim and pants'), sw(D.SKINS, 'skin', 'Skin or crystal colour'), sw(['#58e0ff', '#7dffb0', '#ffd23d', '#ff7a3d', '#ff5a9e', '#b07bff', '#ffffff'], 'glow', 'Glow'),
     h('div.two', {}, chips({ R: { name: 'Right' }, L: { name: 'Left' } }, 'throws', 'Throws'), chips({ R: { name: 'Right' }, L: { name: 'Left' } }, 'bats', 'Bats')),
-  ] : t === 'pitcher' ? [...part('pitcher', D.PITCHER_TYPES, D.P_STATS, T.PITCHER_TRAITS, T.PITCHER_PERKS), pickOne('Arm angle', D.SLOTS, profile.pitcher.slot, (id) => (profile.pitcher.slot = id), true), h('div', {}, h('label.f', {}, `Your five pitches (${profile.pitcher.pitches.length} of ${D.REPERTOIRE_SIZE} chosen). Picking a new one replaces the oldest.`), h('div.pitchpick', {}, Object.entries(D.PITCHES).map(([id, p]) => { const has = profile.pitcher.pitches.includes(id); return h('button.card', { ...pressed(has), css: { '--c': p.color }, onclick: has ? null : set(() => { profile.pitcher.pitches = [...profile.pitcher.pitches.slice(1), id]; }) }, h('b', {}, p.name), h('small', {}, `${p.mph} mph. ${p.blurb}`)); })))]
+  ] : t === 'pitcher' ? [...part('pitcher', D.PITCHER_TYPES, D.P_STATS, T.PITCHER_TRAITS, T.PITCHER_PERKS), pickOne('Arm angle', D.SLOTS, profile.pitcher.slot, (id) => (profile.pitcher.slot = id), true)]
+    : t === 'pitches' ? pitchTab(set)
     : t === 'dance' ? [h('p.dim', {}, 'Your home run celebration. Your teammates on base will join in.'), h('div.types', {}, Object.entries(D.CELEBRATIONS).map(([id, o]) => h('button.card', { ...pressed(L.dance === id), onclick: set(() => (L.dance = id)) }, h('b', {}, o.name))))]
     : part('hitter', D.HITTER_TYPES, D.H_STATS, T.HITTER_TRAITS, T.HITTER_PERKS);
   ui.replaceChildren(h('main.locker', {}, h('header', {}, h('h2', {}, 'Locker room'), h('button.btn.go', { onclick: () => { if (lobby) { engine.clearCast(); engine.setMode('tour'); showLobby(); } else home(); } }, 'Done')),
-    h('div.tabs', { role: 'tablist' }, [['look', 'Look'], ['pitcher', 'Pitcher'], ['hitter', 'Hitter'], ['dance', 'Celebration']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(t === id), onclick: () => locker(id) }, n))), h('div.scroll', {}, body)));
+    h('div.tabs', { role: 'tablist' }, [['look', 'Look'], ['pitcher', 'Pitcher'], ['pitches', 'Pitches'], ['hitter', 'Hitter'], ['dance', 'Celebration']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(t === id), onclick: () => locker(id) }, n))), h('div.scroll', {}, body)));
   if (same) ui.querySelector('.scroll').scrollTop = top;
 }
 // The game window keeps the rules it started with, so say so when the files have moved on without it.
@@ -200,7 +225,7 @@ function renderHud() {
   H.r0.textContent = s.score[0]; H.r1.textContent = s.score[1]; H.inn.replaceChildren(h('small', {}, s.top ? 'TOP' : 'BOT'), String(s.inning)); H.bases.forEach((r, i) => r.setAttribute('fill', s.bases[i] ? '#ffc44d' : '#2e2742')); H.svg.setAttribute('aria-label', 'Runners on: ' + (['first', 'second', 'third'].filter((_, i) => s.bases[i]).join(', ') || 'none'));
   [['b', s.balls], ['s', s.strikes], ['o', s.outs]].forEach(([c, n]) => H.cnt.querySelectorAll(`.${c} i`).forEach((e, i) => e.classList.toggle('on', i < n)));
   const wait = G.phase === 'await'; H.role.replaceChildren(h('b', {}, P ? 'You are pitching' : 'You are hitting'), h('span', {}, wait ? (P ? `to ${otherName()}` : `${otherName()} is choosing a pitch`) : ''));
-  const live = G.phase === 'result' && G.res?.kind === 'play'; H.pow.hidden = live || ['charge', 'brawl'].includes(G.phase); H.ars.hidden = !P || H.pow.hidden; H.role.hidden = G.phase === 'brawl'; renderTraits(); if (P) H.ars.replaceChildren(...prof.pitcher.pitches.map((id, i) => h('button', { css: { '--c': D.PITCHES[id].color }, ...pressed(G.pick === i), onclick: () => pickPitch(i) }, h('kbd', {}, String(i + 1)), D.PITCHES[id].name, h('em', {}, `${D.PITCHES[id].mph}`))), h('p', {}, s.streak >= 2 && prof.pitcher.pitches[G.pick] === s.last ? `They have seen ${s.streak} of these in a row.` : D.PITCHES[prof.pitcher.pitches[G.pick]].blurb), h('p', {}, `Arm: ${Math.round(s.stamina[me])}%`, h('div.meter', {}, h('i', { css: { width: s.stamina[me] + '%', background: s.stamina[me] < 35 ? 'var(--red)' : 'var(--green)' } }))));
+  const live = G.phase === 'result' && G.res?.kind === 'play'; H.pow.hidden = live || ['charge', 'brawl'].includes(G.phase); H.ars.hidden = !P || H.pow.hidden; H.role.hidden = G.phase === 'brawl'; renderTraits(); H.ars.classList.toggle('many', prof.pitcher.pitches.length > 5); if (P) H.ars.replaceChildren(...prof.pitcher.pitches.map((id, i) => h('button', { css: { '--c': D.PITCHES[id].color }, ...pressed(G.pick === i), onclick: () => pickPitch(i) }, h('kbd', {}, String(i + 1)), D.PITCHES[id].name, h('em', {}, `${D.PITCHES[id].mph}`))), h('p', {}, s.streak >= 2 && prof.pitcher.pitches[G.pick] === s.last ? `They have seen ${s.streak} of these in a row.` : D.PITCHES[prof.pitcher.pitches[G.pick]].blurb), h('p', {}, `Arm: ${Math.round(s.stamina[me])}%`, h('div.meter', {}, h('i', { css: { width: s.stamina[me] + '%', background: s.stamina[me] < 35 ? 'var(--red)' : 'var(--green)' } }))));
   const sig = (P ? D.PITCHER_TYPES[prof.pitcher.type] : D.HITTER_TYPES[prof.hitter.type]).sig, e = Math.round(s.energy[me]), full = e >= 100; H.pow.className = 'power' + (full ? ' full' : '');
   H.pow.replaceChildren(h('div.h', {}, h('b', {}, sig.name), h('span', {}, s.armed[me] ? 'Armed' : full ? 'Ready' : `${e}%`)), h('div.meter', {}, h('i', { css: { width: e + '%' } })), h('small', {}, sig.blurb), ...(full && !s.armed[me] ? [h('button.btn.on', { onclick: arm }, 'Press Q to arm')] : []));
   H.hint.textContent = G.phase === 'result' && G.shown && G.res?.play?.result === 'HR' ? (P ? '' : 'Press Space to skip the show') : P ? (wait ? (G.power == null ? 'Aim, hold the left button, let go in the gold arc' : 'Click when the marker crosses the green zone') : '') : D.TEMPOS[G.settings.tempo].ring ? 'Watch which zone lights up, then follow the ball. Click when the gold ring closes on your circle.' : D.TEMPOS[G.settings.tempo].hint ? 'The lit row is where it’s heading. Left click swings. Right click swings harder.' : 'Left click swings. Right click swings harder.'; H.hint.hidden = !H.hint.textContent || (!wait && G.res?.play?.result !== 'HR' && !(!P && G.phase === 'flight'));
@@ -212,7 +237,7 @@ function renderTraits() {
   if (wait || G.phase === 'flight') { const c = T.situation(s, G.players, G.settings.innings); on = P ? T.pitcherMods(D.PITCHER_TYPES[me.pitcher.type], me.pitcher.perk, { ...c, type: me.pitcher.pitches[G.pick], aimX: G.aim[0], aimY: G.aim[1], aimIn: G.aim[0] * side }).on : T.hitterMods(D.HITTER_TYPES[me.hitter.type], me.hitter.perk, c, { sure: true }).on; if (s.dazed[G.you]) on.push('Dazed'); }
   const key = on.join(); if (H.traits.dataset.k === key) return; H.traits.dataset.k = key; H.traits.replaceChildren(...on.map((n) => h('span' + (n === 'Dazed' ? '.bad' : ''), {}, n)));
 }
-const pickPitch = (i) => { if (G && pitching() && i < 5 && G.phase === 'await' && G.power == null) { G.pick = i; sfx.pick(); renderHud(); } };
+const pickPitch = (i) => { if (G && pitching() && i < G.players[G.you].pitcher.pitches.length && G.phase === 'await' && G.power == null) { G.pick = i; sfx.pick(); renderHud(); } };
 const arm = () => { if (G && G.phase === 'await' && G.state.energy[G.you] >= 100) send({ type: 'arm' }); };
 
 // ---------- controls ----------
@@ -236,7 +261,7 @@ addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase(); if (G.phase === 'charge' && key === 'f' && H.ask) return H.ask.querySelector('button').click();
   if (G.phase === 'brawl') { if (e.code === 'Space') { e.preventDefault(); G.block = true; punch('block'); } else if (key === 'j') punch('jab'); else if (key === 'k') punch('hook'); return; }
   if (e.code === 'Space' && G.phase === 'result' && !pitching() && G.res?.play?.result === 'HR') { e.preventDefault(); return send({ type: 'skip' }); }
-  if (/^[1-5]$/.test(e.key)) pickPitch(+e.key - 1); else if (e.key.toLowerCase() === 'q') arm(); else if (e.code === 'Space') { e.preventDefault(); if (pitching()) startCharge(stamp(e)); else swing(stamp(e), e.shiftKey); }
+  if (/^[1-7]$/.test(e.key)) pickPitch(+e.key - 1); else if (e.key.toLowerCase() === 'q') arm(); else if (e.code === 'Space') { e.preventDefault(); if (pitching()) startCharge(stamp(e)); else swing(stamp(e), e.shiftKey); }
 });
 addEventListener('keyup', (e) => { if (e.code === 'Space') { if (G?.phase === 'brawl') { G.block = false; punch('drop'); } else release(stamp(e)); } });
 addEventListener('blur', () => { if (G) { G.charge = null; if (G.block) { G.block = false; punch('drop'); } } });
@@ -255,7 +280,7 @@ function drawOver(now) {
     const c = D.PITCHES[prof.pitcher.pitches[G.pick]].color, r = 30; cx.lineWidth = 3; cx.strokeStyle = c; cx.beginPath(); cx.arc(ax, ay, unit * 0.037, 0, 7); cx.stroke();
     const ch = G.charge == null ? 0 : clamp((now - G.charge) * RATE, 0, 1), A = -Math.PI / 2; cx.lineWidth = 8; cx.strokeStyle = 'rgba(20,17,31,.8)'; cx.beginPath(); cx.arc(ax, ay, r, 0, 7); cx.stroke();
     cx.strokeStyle = '#ffc44d'; cx.beginPath(); cx.arc(ax, ay, r, A + 6.283 * 0.8, A + 6.283 * 0.9); cx.stroke(); if (ch) { cx.lineWidth = 4; cx.strokeStyle = Math.abs(ch - 0.85) < 0.05 ? '#fff' : ch > 0.9 ? '#ff5436' : '#6fe08c'; cx.beginPath(); cx.arc(ax, ay, r, A, A + 6.283 * ch); cx.stroke(); }
-    const pp = prof.pitcher, st = D.statsFor(D.PITCHER_TYPES, pp, prof.look.build), bk = breakOf(pp.pitches[G.pick], st, D.MAPS[G.settings.map], D.TEMPOS[G.settings.tempo], pp.slot, prof.look.throws); cx.fillStyle = c; // which way it will move
+    const pp = prof.pitcher, st = D.statsFor(D.PITCHER_TYPES, pp, prof.look.build), bk = breakOf(pp.pitches[G.pick], st, D.MAPS[G.settings.map], D.TEMPOS[G.settings.tempo], pp.slot, prof.look.throws, D.focusMods(pp.focus[pp.pitches[G.pick]])); cx.fillStyle = c; // which way it will move
     for (let i = 1; i <= 7; i++) { const q = i / 8, [a, b] = S(G.aim[0] - bk[0] * q ** 1.6, G.aim[1] - bk[1] * q ** 1.6 + 0.0); cx.globalAlpha = 0.9 - q * 0.75; cx.beginPath(); cx.arc(a, b, 4.5 - q * 2.5, 0, 7); cx.fill(); } cx.globalAlpha = 1;
     if (ch >= 1) release(now);
     if (G.power == null) drawRelease(-1, null); else { const m = marker(now); drawRelease(m, null); if (m <= -1 && now > G.sweep + 0.3) lock(now); }

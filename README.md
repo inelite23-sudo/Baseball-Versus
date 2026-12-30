@@ -20,7 +20,7 @@ Any other host that runs Node 18 or newer also works: start command `node server
 
 | | |
 |---|---|
-| Pitch | `1`–`5` pick a pitch, mouse aims, hold left button and let go in the gold arc, then click again as the marker crosses the green zone |
+| Pitch | `1`–`7` pick a pitch, mouse aims, hold left button and let go in the gold arc, then click again as the marker crosses the green zone |
 | Hit | Mouse moves the ring, left click swings, right click is a power swing |
 | Hit by a pitch | `F` charges the mound, or take your base |
 | Fight | Left click jabs, right click throws a haymaker, hold `Space` to block |
@@ -39,6 +39,7 @@ A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends
 - `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
 - `server/` the web server, match rules and computer opponent. The server decides every outcome.
 - `public/js/` `maps.js` worlds, `pets.js` the crowd, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `engine.js` camera and drawing, `main.js` screens and controls.
+- A pitch mix is three to seven pitches plus focus points (`cleanMix`, `focusMods` and `MIXES` in `shared/data.js`). Saved mixes stay in the player's browser.
 - Online matches start on Pro; practice starts on Rookie. Difficulty numbers live in `TEMPOS` in `shared/data.js`.
 - Swings are graded on timing and contact. Perfect on both is a Perfect Perfect (`resolveSwing` in `shared/physics.js`). Perfect pitches and strikes on the edge make hitting harder and build energy (`server/room.js`).
 - `npm test` runs the rules and network tests. `node test/balance.mjs` prints how each park plays.
