@@ -7,6 +7,8 @@ export function toggleSound() { on = !on; localStorage.setItem('bv-sound', on ? 
 let track, musicOn = localStorage.getItem('bv-music') !== 'off', mood = 'menu', shown = '';
 export const musicPlaying = () => musicOn;
 export function toggleMusic() { musicOn = !musicOn; localStorage.setItem('bv-music', musicOn ? 'on' : 'off'); if (musicOn && !on) toggleSound(); unlock(); beat(); return musicOn; }
+export const songName = () => track?.song() || '';
+export function nextSong() { unlock(); if (!musicOn) toggleMusic(); else if (!on) toggleSound(); track?.skip(); beat(); }
 export function setMood(m) { mood = m; }
 function beat() { // keeps the next moment of the track queued up; silent while the page is in the background
   if (!track || ac.state !== 'running') return; const want = musicOn && on && !document.hidden ? mood : '';
@@ -52,7 +54,7 @@ export const sfx = {
   hr: () => { [392, 494, 587, 784, 988, 1175].forEach((f, i) => tone(f, f, 0.42, { type: 'square', vol: 0.09, at: i * 0.11 })); for (let i = 0; i < 6; i++) hiss(300, 0.6, { vol: 0.4, at: 1 + i * 0.35, type: 'lowpass', to: 80 }); },
   bell: () => [0, 0.22].forEach((at) => { tone(1180, 1170, 0.9, { vol: 0.2, at }); tone(2950, 2930, 0.6, { vol: 0.08, at }); }),
   punch: (big) => { hiss(big ? 700 : 1100, big ? 0.12 : 0.07, { vol: big ? 0.9 : 0.55, type: 'lowpass', to: 150 }); tone(big ? 150 : 230, 55, big ? 0.22 : 0.1, { vol: big ? 0.7 : 0.4 }); },
-  dance: () => { if (musicOn) return; /* the house track takes over */ const n = [262, 330, 392, 330, 294, 349, 440, 349]; for (let i = 0; i < 32; i++) { tone(n[i % 8] * (i % 16 > 7 ? 1.12 : 1), n[i % 8], 0.13, { type: 'square', vol: 0.05, at: i * 0.15 }); if (i % 2 === 0) tone(110, 45, 0.12, { vol: 0.35, at: i * 0.15 }); else hiss(5200, 0.05, { vol: 0.12, at: i * 0.15 }); } },
+  dance: () => { if (musicOn) return; /* the music takes over */ const n = [262, 330, 392, 330, 294, 349, 440, 349]; for (let i = 0; i < 32; i++) { tone(n[i % 8] * (i % 16 > 7 ? 1.12 : 1), n[i % 8], 0.13, { type: 'square', vol: 0.05, at: i * 0.15 }); if (i % 2 === 0) tone(110, 45, 0.12, { vol: 0.35, at: i * 0.15 }); else hiss(5200, 0.05, { vol: 0.12, at: i * 0.15 }); } },
   ace: (n = 1) => [660, 880, 1100].forEach((f, i) => tone(f * (1 + Math.min(5, n) * 0.06), f * (1 + Math.min(5, n) * 0.06), 0.16, { type: 'triangle', vol: 0.16, at: i * 0.06 })),
   perfect: () => { [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.4, { type: 'square', vol: 0.07, at: i * 0.05 })); hiss(3200, 0.12, { vol: 0.5 }); tone(130, 50, 0.3, { vol: 0.6 }); },
   thunder: () => { hiss(900, 0.25, { vol: 0.35, type: 'lowpass', at: 0.25 }); hiss(260, 2.6, { vol: 0.75, type: 'lowpass', to: 50, at: 0.35, a: 0.08 }); hiss(120, 1.8, { vol: 0.5, type: 'lowpass', to: 40, at: 1.3, a: 0.2 }); },
