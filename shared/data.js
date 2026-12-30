@@ -3,10 +3,13 @@
 
 // mult: flight time. window/reach: how forgiving a swing is. brk: pitch break. spread: pitcher's miss.
 // guide: hitters see where the ball will cross and when to swing.
+import { HITTER_PERKS, PITCHER_PERKS } from './traits.js';
+
+// sweet: how far off centre the release can be and still count as perfect. sweep: seconds for the release marker to cross.
 export const TEMPOS = {
-  rookie: { name: 'Rookie', mult: 2.9, window: 1.9, reach: 1.5, brk: 0.55, spread: 0.7, guide: true, blurb: 'Slow pitches, forgiving swings, and a marker showing where and when to swing.' },
-  pro: { name: 'Pro', mult: 1.95, window: 1.2, reach: 1.12, brk: 0.9, spread: 1, guide: false, blurb: 'Quicker pitches and no marker. You read the ball yourself.' },
-  legend: { name: 'Legend', mult: 1.45, window: 1, reach: 1, brk: 1, spread: 1, guide: false, blurb: 'Full speed, full break, tight timing.' },
+  rookie: { name: 'Rookie', mult: 2.9, window: 1.9, reach: 1.5, brk: 0.55, spread: 0.7, sweet: 0.2, sweep: 1.05, guide: true, blurb: 'Slow pitches, forgiving swings, and a marker showing where and when to swing.' },
+  pro: { name: 'Pro', mult: 1.95, window: 1.2, reach: 1.12, brk: 0.9, spread: 1, sweet: 0.1, sweep: 0.75, guide: false, blurb: 'Quicker pitches and no marker. You read the ball yourself.' },
+  legend: { name: 'Legend', mult: 1.45, window: 1, reach: 1, brk: 1, spread: 1, sweet: 0.05, sweep: 0.58, guide: false, blurb: 'Full speed, full break, tight timing.' },
 };
 export const INNINGS = [1, 3, 5, 9];
 
@@ -33,46 +36,86 @@ export const STAT_CAP = 10;
 export const PITCHER_TYPES = {
   flamethrower: {
     name: 'Flamethrower', blurb: 'Overpower them. Aim is a suggestion.',
-    stats: { velocity: 8, control: 3, movement: 4, stamina: 5 },
+    trait: 'gas', stats: { velocity: 8, control: 3, movement: 4, stamina: 5 },
     sig: { name: 'Solar Flare', blurb: 'Next pitch is 9 mph faster and wrapped in fire.' },
   },
   surgeon: {
     name: 'Surgeon', blurb: 'Lives on the black. Never misses a spot.',
-    stats: { velocity: 4, control: 8, movement: 4, stamina: 4 },
+    trait: 'corners', stats: { velocity: 4, control: 8, movement: 4, stamina: 4 },
     sig: { name: 'Laser Guide', blurb: 'Next pitch goes exactly where you aim, and the zone grows.' },
   },
   illusionist: {
     name: 'Illusionist', blurb: 'Deception first. Make them guess.',
-    stats: { velocity: 4, control: 4, movement: 7, stamina: 5 },
+    trait: 'mixer', stats: { velocity: 4, control: 4, movement: 7, stamina: 5 },
     sig: { name: 'Phantom Ball', blurb: 'Next pitch vanishes for the middle of its flight.' },
   },
   bender: {
     name: 'Gravity Bender', blurb: 'Physics is a negotiation.',
-    stats: { velocity: 5, control: 3, movement: 8, stamina: 4 },
+    trait: 'orbit', stats: { velocity: 5, control: 3, movement: 8, stamina: 4 },
     sig: { name: 'Wormhole', blurb: 'Next pitch swerves one way, then snaps back the other.' },
+  },
+  closer: {
+    name: 'Closer', blurb: 'Runners on? Good. An audience.',
+    trait: 'escape', stats: { velocity: 7, control: 5, movement: 5, stamina: 3 },
+    sig: { name: 'Lights Out', blurb: 'The hitter’s timing window shrinks by a third on the next pitch.' },
+  },
+  workhorse: {
+    name: 'Workhorse', blurb: 'Gets stronger while everyone else gets tired.',
+    trait: 'grinder', stats: { velocity: 5, control: 5, movement: 4, stamina: 7 },
+    sig: { name: 'Second Wind', blurb: 'Get 40% of your arm back and throw the next pitch with near-perfect aim.' },
+  },
+  intimidator: {
+    name: 'Intimidator', blurb: 'Owns the inside half. Hits hard in a brawl.',
+    trait: 'brushback', brawl: 1.15, stats: { velocity: 7, control: 4, movement: 4, stamina: 5 },
+    sig: { name: 'Death Stare', blurb: 'The hitter’s ring shrinks by a quarter on the next pitch.' },
+  },
+  groundskeeper: {
+    name: 'Groundskeeper', blurb: 'Nothing leaves the infield.',
+    trait: 'worms', stats: { velocity: 3, control: 6, movement: 6, stamina: 5 },
+    sig: { name: 'Anvil', blurb: 'Next pitch drops like an anvil. If it is hit, it stays on the ground.' },
   },
 };
 
 export const HITTER_TYPES = {
   titan: {
     name: 'Titan', blurb: 'One swing. One crater.',
-    stats: { contact: 3, power: 9, speed: 3, eye: 5 },
+    trait: 'launch', stats: { contact: 3, power: 9, speed: 3, eye: 5 },
     sig: { name: 'Meteor Swing', blurb: 'If you connect on the next pitch, it leaves much harder.' },
   },
   sharpshooter: {
     name: 'Sharpshooter', blurb: 'Puts the barrel on anything.',
-    stats: { contact: 8, power: 4, speed: 4, eye: 4 },
+    trait: 'spoiler', stats: { contact: 8, power: 4, speed: 4, eye: 4 },
     sig: { name: 'Bullet Time', blurb: 'Next pitch travels a third slower.' },
   },
   comet: {
     name: 'Comet', blurb: 'Turns ground balls into problems.',
-    stats: { contact: 5, power: 3, speed: 9, eye: 3 },
+    trait: 'spark', stats: { contact: 6, power: 3, speed: 9, eye: 2 },
     sig: { name: 'Warp Legs', blurb: 'Next ball you put in play, you run at warp speed.' },
   },
   oracle: {
     name: 'Oracle', blurb: 'Reads the pitch before you grip it.',
-    stats: { contact: 5, power: 5, speed: 2, eye: 8 },
+    trait: 'patient', stats: { contact: 5, power: 5, speed: 2, eye: 8 },
     sig: { name: 'Foresight', blurb: 'See exactly where the next pitch will cross the plate.' },
+  },
+  crusher: {
+    name: 'Inside Crusher', blurb: 'Come inside. Please.',
+    trait: 'inside', stats: { contact: 4, power: 7, speed: 4, eye: 5 },
+    sig: { name: 'Crowd the Plate', blurb: 'On the next pitch, every location counts as inside.' },
+  },
+  slicer: {
+    name: 'Outside Slicer', blurb: 'The far corner is home.',
+    trait: 'away', stats: { contact: 6, power: 5, speed: 5, eye: 4 },
+    sig: { name: 'Long Reach', blurb: 'Your ring grows by 40% on the next pitch.' },
+  },
+  captain: {
+    name: 'Clutch Captain', blurb: 'More runners on, more damage.',
+    trait: 'rally', stats: { contact: 5, power: 6, speed: 4, eye: 5 },
+    sig: { name: 'Rally Cry', blurb: 'Hit the next pitch as if the bases were loaded.' },
+  },
+  enforcer: {
+    name: 'Enforcer', blurb: 'Swings at anything. Hits hard in a brawl.',
+    trait: 'badball', brawl: 1.15, stats: { contact: 5, power: 7, speed: 5, eye: 3 },
+    sig: { name: 'Berserk', blurb: 'Next swing hits 15% harder with no loss of timing.' },
   },
 };
 
@@ -87,6 +130,25 @@ export const MAPS = {
   horizon: { name: 'Event Horizon', place: 'The last ballpark', g: 9.2, drag: 0.0052, fence: 114, wall: 3.5, legs: 1.04, brk: 1.2, wind: [0, -2.4], trait: 'The black hole pulls every fly ball toward it.' },
 };
 
+// Body builds change the silhouette and nudge the numbers. girth: [torso, limbs, belly] in metres. brawl: punch strength.
+export const BUILDS = {
+  balanced: { name: 'Athletic', blurb: 'No strengths, no weaknesses.', height: 1, girth: [0, 0, 0], p: {}, h: {}, brawl: 1 },
+  slugger: { name: 'Slugger', blurb: 'Power +1, stamina +1. Speed -1.', height: 1, girth: [0.034, 0.016, 0.1], p: { stamina: 1 }, h: { power: 1, speed: -1 }, brawl: 1.08 },
+  lanky: { name: 'Lanky', blurb: 'Velocity +1, contact +1. Power -1, control -1.', height: 1.055, girth: [-0.02, -0.009, -0.015], p: { velocity: 1, control: -1 }, h: { contact: 1, power: -1 }, brawl: 0.96 },
+  compact: { name: 'Compact', blurb: 'Speed +1, control +1. Power -1.', height: 0.92, girth: [0.004, 0.004, 0], p: { control: 1 }, h: { speed: 1, power: -1 }, brawl: 0.96 },
+  colossus: { name: 'Colossus', blurb: 'Power +2, velocity +1. Speed -2, control -1. Heavy fists.', height: 1.085, girth: [0.03, 0.016, 0.01], p: { velocity: 1, control: -1 }, h: { power: 2, speed: -2 }, brawl: 1.12 },
+};
+// Where the arm comes through. rel: release point [toward the arm side, height]. arm / rise scale the break; lift adds ride.
+export const SLOTS = {
+  over: { name: 'Overhand', blurb: 'More drop and ride, less run.', rel: [0.3, 2.2], arm: 0.75, rise: 1.2, lift: 0 },
+  three: { name: 'Three-quarter', blurb: 'The natural arm angle.', rel: [0.45, 2.05], arm: 1, rise: 1, lift: 0 },
+  side: { name: 'Sidearm', blurb: 'Huge side-to-side break, little drop.', rel: [0.85, 1.5], arm: 1.4, rise: 0.7, lift: 0 },
+  under: { name: 'Submarine', blurb: 'Released near the ground. Pitches seem to climb.', rel: [0.75, 0.85], arm: 1.15, rise: 0.75, lift: 0.1 },
+};
+export const CELEBRATIONS = {
+  moonwalk: { name: 'Moonwalk' }, robot: { name: 'Robot' }, worm: { name: 'The Worm' }, guitar: { name: 'Air Guitar' }, floss: { name: 'Floss' }, chicken: { name: 'Chicken Dance' }, disco: { name: 'Disco Fever' }, rocket: { name: 'Rocket Launch' }, flex: { name: 'Muscle Show' }, helicopter: { name: 'Helicopter' },
+};
+
 export const BODIES = {
   human: { name: 'Human' }, android: { name: 'Android' }, crystal: { name: 'Crystalline' }, void: { name: 'Voidborn' },
 };
@@ -97,39 +159,41 @@ export const COLORS = ['#e8432e', '#f28c28', '#f5c518', '#58b84a', '#1fa79b', '#
 
 export const DEFAULT_PROFILE = {
   name: 'Rookie',
-  look: { body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: COLORS[0], secondary: COLORS[8], glow: '#58e0ff', number: 23, throws: 'R', bats: 'R' },
-  pitcher: { type: 'flamethrower', bonus: { velocity: 0, control: 3, movement: 2, stamina: 1 }, pitches: ['four', 'slider', 'curve', 'change', 'sinker'] },
-  hitter: { type: 'sharpshooter', bonus: { contact: 1, power: 3, speed: 1, eye: 1 } },
+  look: { build: 'balanced', dance: 'moonwalk', body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: COLORS[0], secondary: COLORS[8], glow: '#58e0ff', number: 23, throws: 'R', bats: 'R' },
+  pitcher: { type: 'flamethrower', perk: 'first', slot: 'three', bonus: { velocity: 0, control: 3, movement: 2, stamina: 1 }, pitches: ['four', 'slider', 'curve', 'change', 'sinker'] },
+  hitter: { type: 'sharpshooter', perk: 'clutch', bonus: { contact: 1, power: 3, speed: 1, eye: 1 } },
 };
 
-export function statsFor(types, part) {
-  const base = types[part.type].stats, out = {};
-  for (const k in base) out[k] = Math.min(STAT_CAP, base[k] + (part.bonus[k] || 0));
+export function statsFor(types, part, build) {
+  const base = types[part.type].stats, out = {}, mod = BUILDS[build]?.[types === PITCHER_TYPES ? 'p' : 'h'] || {};
+  for (const k in base) out[k] = Math.max(1, Math.min(STAT_CAP, base[k] + (part.bonus[k] || 0) + (mod[k] || 0)));
   return out;
 }
 
 // Never trust a profile: rebuild it from known-good values.
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
-function cleanPart(types, part, def) {
+function cleanPart(types, perks, part, def) {
   const type = own(types, part?.type) ? part.type : def.type;
   const bonus = {}; let left = BONUS_POINTS;
   for (const k in types[type].stats) {
     const n = Math.max(0, Math.min(left, STAT_CAP - types[type].stats[k], Math.floor(Number(part?.bonus?.[k]) || 0)));
     bonus[k] = n; left -= n;
   }
-  return { type, bonus };
+  return { type, perk: own(perks, part?.perk) ? part.perk : def.perk, bonus };
 }
 export function cleanProfile(p) {
   const d = DEFAULT_PROFILE, l = p?.look || {};
   const name = String(p?.name ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, 14) || d.name;
-  const pitcher = cleanPart(PITCHER_TYPES, p?.pitcher, d.pitcher);
+  const pitcher = cleanPart(PITCHER_TYPES, PITCHER_PERKS, p?.pitcher, d.pitcher);
+  pitcher.slot = own(SLOTS, p?.pitcher?.slot) ? p.pitcher.slot : d.pitcher.slot;
   const picks = Array.isArray(p?.pitcher?.pitches) ? [...new Set(p.pitcher.pitches)].filter((k) => own(PITCHES, k)) : [];
   for (const k of [...d.pitcher.pitches, ...Object.keys(PITCHES)]) if (picks.length < REPERTOIRE_SIZE && !picks.includes(k)) picks.push(k);
   pitcher.pitches = picks.slice(0, REPERTOIRE_SIZE);
   return {
     name,
     look: {
+      build: own(BUILDS, l.build) ? l.build : d.look.build, dance: own(CELEBRATIONS, l.dance) ? l.dance : d.look.dance,
       body: own(BODIES, l.body) ? l.body : d.look.body,
       helmet: own(HELMETS, l.helmet) ? l.helmet : d.look.helmet,
       bat: own(BATS, l.bat) ? l.bat : d.look.bat,
@@ -137,6 +201,6 @@ export function cleanProfile(p) {
       number: Math.max(0, Math.min(99, Math.floor(Number(l.number ?? d.look.number)) || 0)),
       throws: l.throws === 'L' ? 'L' : 'R', bats: l.bats === 'L' ? 'L' : 'R',
     },
-    pitcher, hitter: cleanPart(HITTER_TYPES, p?.hitter, d.hitter),
+    pitcher, hitter: cleanPart(HITTER_TYPES, HITTER_PERKS, p?.hitter, d.hitter),
   };
 }

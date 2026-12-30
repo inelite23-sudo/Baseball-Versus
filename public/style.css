@@ -112,3 +112,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 .vsstat{display:grid;grid-template-columns:1fr auto 1fr;gap:6px 20px;text-align:center}.vsstat b{font-family:var(--disp);font-size:25px;line-height:1.1}
 @media(max-width:1000px){.maps{grid-template-columns:repeat(3,1fr)}.map{aspect-ratio:16/5}.types,.pitchpick{grid-template-columns:1fr 1fr}.hint{display:none}}
 @media(max-height:760px){.home h1{font-size:clamp(60px,14vh,110px)}.menu .btn{padding:10px 18px}.code{font-size:54px}.map{aspect-ratio:16/6.4}}
+
+.card.small b{font-size:20px}.pitchpick .card.small{padding:11px 12px}.pitchpick .card.small::before{display:none}
+.traits{position:absolute;top:88px;left:50%;transform:translateX(-50%);display:flex;gap:8px}.traits span{background:var(--gold);color:#14111f;font-weight:700;font-size:16px;padding:4px 12px;border-radius:3px}.traits .bad{background:var(--red)}
+.ask{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);width:min(560px,92vw);background:var(--ink);border-radius:4px;padding:20px 24px;display:grid;gap:12px;pointer-events:auto;box-shadow:0 0 0 3px var(--red)}.ask h3{font-family:var(--disp);font-size:38px;font-weight:900;text-transform:uppercase;line-height:1}.ask .meter i{background:var(--red)}
+.fight .bars{position:absolute;top:20px;left:50%;transform:translateX(-50%);width:min(900px,94vw);display:grid;grid-template-columns:1fr 70px 1fr;gap:14px;align-items:end;text-align:center}.fight .bars>span{font:900 46px/1 var(--disp);color:var(--gold)}
+.hp{text-align:left}.hp.r{text-align:right}.hp b{font:900 26px/1.2 var(--disp);text-transform:uppercase;text-shadow:0 2px 6px #000}.hp div{height:22px;background:var(--ink);border-radius:3px;padding:4px;display:flex}.hp.r div{justify-content:flex-end}.hp i{display:block;height:100%;background:var(--green);transition:width .18s}
+.fight .keys{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:94vw}.fight .keys span{background:var(--ink);padding:9px 14px;border-radius:3px;font-size:16px}.fight .keys kbd{color:var(--gold);font:700 16px var(--body,inherit);margin-right:8px}
+#hud:has(.fight) .bug,#hud:has(.fight) .last,#hud:has(.fight) .traits,#hud:has(.fight) .role{display:none}
+#hud:has(.fight) .power{display:none}

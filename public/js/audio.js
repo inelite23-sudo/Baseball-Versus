@@ -27,6 +27,10 @@ export const sfx = {
   out: () => [330, 262, 196].forEach((f, i) => tone(f, f * 0.98, 0.2, { type: 'triangle', vol: 0.2, at: i * 0.1 })),
   hit: () => [392, 494, 587].forEach((f, i) => tone(f, f, 0.18, { type: 'triangle', vol: 0.2, at: i * 0.08 })),
   hr: () => { [392, 494, 587, 784, 988, 1175].forEach((f, i) => tone(f, f, 0.42, { type: 'square', vol: 0.09, at: i * 0.11 })); for (let i = 0; i < 6; i++) hiss(300, 0.6, { vol: 0.4, at: 1 + i * 0.35, type: 'lowpass', to: 80 }); },
+  bell: () => [0, 0.22].forEach((at) => { tone(1180, 1170, 0.9, { vol: 0.2, at }); tone(2950, 2930, 0.6, { vol: 0.08, at }); }),
+  punch: (big) => { hiss(big ? 700 : 1100, big ? 0.12 : 0.07, { vol: big ? 0.9 : 0.55, type: 'lowpass', to: 150 }); tone(big ? 150 : 230, 55, big ? 0.22 : 0.1, { vol: big ? 0.7 : 0.4 }); },
+  dance: () => { const n = [262, 330, 392, 330, 294, 349, 440, 349]; for (let i = 0; i < 32; i++) { tone(n[i % 8] * (i % 16 > 7 ? 1.12 : 1), n[i % 8], 0.13, { type: 'square', vol: 0.05, at: i * 0.15 }); if (i % 2 === 0) tone(110, 45, 0.12, { vol: 0.35, at: i * 0.15 }); else hiss(5200, 0.05, { vol: 0.12, at: i * 0.15 }); } },
+  lock: (good) => tone(good ? 880 : 300, good ? 1320 : 240, 0.09, { type: 'triangle', vol: 0.18 }),
   arm: () => { tone(200, 1400, 0.5, { type: 'sawtooth', vol: 0.12, a: 0.2 }); tone(800, 1600, 0.4, { vol: 0.12, at: 0.25 }); },
   start: () => [262, 330, 392, 523, 392, 523].forEach((f, i) => tone(f, f, 0.22, { type: 'square', vol: 0.07, at: i * 0.15 })),
 };

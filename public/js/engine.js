@@ -9,7 +9,7 @@ import { BASES, WINDUP, SWING_LEAD,  MOUND_Z, pitchPos, simulateHit, fielderSpot
 import { buildMap } from './maps.js';
 import { Figure } from './figure.js';
 import { bodyGeo, headGeo, fistGeo, shoeGeo, gloveGeo } from './body.js';
-import { AT, P as POSE, throwAt, stance, loadAt, swingAt, runAt, pumpAt, punchAt } from './motion.js';
+import { AT, P as POSE, throwAt, stance, loadAt, swingAt, runAt, pumpAt, punchAt, F, jabAt, hookAt, hurtAt, dizzyAt, beanedAt, danceAt } from './motion.js';
 import { sfx, crowd } from './audio.js';
 
 const v3 = (a) => new THREE.Vector3(...a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TRAIL = 26, THROW = 0.42; // THROW: seconds from glove to release
@@ -40,33 +40,34 @@ export class Engine {
   setMode(m, snap) { this.mode = m; if (snap) this.snap = true; }
 
   // ---- cast ----
-  clearCast() { for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; }
+  clearCast() { for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; this.fight = null; this.bean = 0; this.enc = null; }
   setCast(players, state) {
     this.clearCast(); this.state = state; this.players = players; this.names = players.map((p) => p.name); const P = players[state.pitcher], B = players[1 - state.pitcher], put = (f, x, y, z, ry = 0) => { f.root.position.set(x, y, z); f.root.rotation.y = ry; this.actors.add(f.root); return f; };
-    this.pHand = P.look.throws; this.bSide = B.look.bats === 'L' ? 1 : -1; this.speed = statsFor(HITTER_TYPES, B.hitter).speed;
+    this.pHand = P.look.throws; this.bSide = B.look.bats === 'L' ? 1 : -1; this.speed = statsFor(HITTER_TYPES, B.hitter, B.look.build).speed; this.slot = P.pitcher.slot; this.dance = B.look.dance;
     const hi = this.quality !== 'low', tag = (p) => ({ ...p.look, label: p.name });
     this.pitcher = put(new Figure(tag(P), { mirror: this.pHand === 'L', glove: true, fine: hi, scale: 1.02 }), 0, 0.24, MOUND_Z);
     this.batter = put(new Figure(tag(B), { mirror: B.look.bats === 'L', bat: true, fine: hi, scale: 1.02 }), this.bSide * 0.95, 0, 0, -this.bSide * Math.PI / 2);
-    const names = ['Vance', 'Okoro', 'Reyes', 'Lind', 'Sato', 'Boone', 'Adeyemi', 'Cruz'], tones = P.look.body === 'human' ? SKINS.slice(0, 4) : [P.look.skin], mate = (i) => ({ ...P.look, helmet: 'cap', skin: tones[(i + 1) % tones.length], number: [2, 13, 7, 34, 5, 21, 44, 18][i], label: names[i] }), spots = fielderSpots(MAPS[this.map.id]);
+    const names = ['Vance', 'Okoro', 'Reyes', 'Lind', 'Sato', 'Boone', 'Adeyemi', 'Cruz'], tones = P.look.body === 'human' ? SKINS.slice(0, 4) : [P.look.skin], mate = (i) => ({ ...P.look, helmet: 'cap', skin: tones[(i + 1) % tones.length], number: [2, 13, 7, 34, 5, 21, 44, 18][i], label: names[i], build: ['compact', 'slugger', 'balanced', 'compact', 'balanced', 'lanky', 'lanky', 'balanced'][i] }), spots = fielderSpots(MAPS[this.map.id]);
     this.catcher = put(new Figure(mate(0), { glove: true, gear: true, fine: hi }), 0, 0, 1.75, Math.PI);
     this.ump = put(new Figure({ body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: '#20242e', secondary: '#4a5060', pants: '#5a606c', glow: '#8a90a0', number: 8, label: '' }, { gear: true }), 0.34, 0, 2.75, Math.PI);
     this.spots = spots; this.field = spots.slice(2).map((q, i) => { const f = put(new Figure(mate(i + 1), { glove: true }), q.x, 0, q.z); f.root.lookAt(0, 0, 0); f.home = q; return f; });
-    this.runners = [0, 1, 2, 3].map((i) => { const f = put(new Figure({ ...tag(B), number: i ? [9, 27, 31][i - 1] : B.look.number, label: i ? ['Hale', 'Ito', 'Marsh'][i - 1] : B.name }, { helmet: true }), 0, 0, 0); f.root.visible = false; return f; }); this.placeRunners(state.bases); this.map.park.drawBoard(this.names, state);
+    this.runners = [0, 1, 2, 3].map((i) => { const f = put(new Figure({ ...tag(B), number: i ? [9, 27, 31][i - 1] : B.look.number, label: i ? ['Hale', 'Ito', 'Marsh'][i - 1] : B.name, build: i ? ['lanky', 'compact', 'slugger'][i - 1] : B.look.build }, { helmet: true }), 0, 0, 0); f.root.visible = false; return f; }); this.placeRunners(state.bases); this.map.park.drawBoard(this.names, state);
   }
   setState(s) { this.state = s; this.map.park.drawBoard(this.names, s); }
-  placeRunners(b) { this.runners.forEach((f, i) => { f.run = null; f.root.visible = i > 0 && b[i - 1]; if (i > 0) { const a = BASES[i], c = BASES[(i + 1) % 4], k = 0.09; f.root.position.set(a[0] + (c[0] - a[0]) * k, 0, a[1] + (c[1] - a[1]) * k); f.root.lookAt(0, 0, MOUND_Z); } }); }
-  showcase(look, role, label) { // locker room preview
-    this.clearCast(); const L = role === 'pitcher'; this.show = new Figure({ ...look, label }, { mirror: L ? look.throws === 'L' : look.bats === 'L', bat: !L, glove: L, fine: true }); this.show.role = role; this.show.root.position.set(0, 0.25, MOUND_Z); this.actors.add(this.show.root); this.showT = this.now();
+  placeRunners(b) { this.runners.forEach((f, i) => { f.run = null; f.tip(); f.root.visible = i > 0 && b[i - 1]; if (i > 0) { const a = BASES[i], c = BASES[(i + 1) % 4], k = 0.09; f.root.position.set(a[0] + (c[0] - a[0]) * k, 0, a[1] + (c[1] - a[1]) * k); f.root.lookAt(0, 0, MOUND_Z); } }); }
+  showcase(look, role, label, slot) { // locker room preview
+    this.clearCast(); const L = role === 'pitcher'; this.show = new Figure({ ...look, label }, { mirror: L ? look.throws === 'L' : look.bats === 'L', bat: role === 'hitter', glove: L, helmet: !L, fine: true }); this.show.role = role; this.show.slot = slot; this.show.root.position.set(0, 0.25, MOUND_Z); this.actors.add(this.show.root); this.showT = this.now();
   }
 
   // ---- pitch / swing / result ----
-  resetPitch(state) { this.p = null; this.play = null; this.sw = null; this.hist = []; this.ball.visible = false; this.trail.count = 0; if (this.batter) { this.batter.root.visible = true; this.batter.play(stance, 0, 1); } this.field.forEach((f) => { f.root.position.set(f.home.x, 0, f.home.z); f.root.lookAt(0, 0, 0); f.job = null; }); this.moodT = null; if (this.lostBat) { this.lostBat.removeFromParent(); this.lostBat = null; } if (this.batter?.bat) this.batter.bat.visible = true; if (state) { this.setState(state); this.placeRunners(state.bases); } }
+  resetPitch(state) { this.fight = null; this.bean = 0; this.enc = null; if (this.pitcher) { this.pitcher.root.position.set(0, 0.24, MOUND_Z); this.pitcher.root.rotation.set(0, 0, 0); this.pitcher.tip(); this.batter.tip(); this.batter.hold(true); this.batter.root.position.set(this.bSide * 0.95, 0, 0); this.batter.root.rotation.set(0, -this.bSide * Math.PI / 2, 0); this.catcher.root.position.set(0, 0, 1.75); this.catcher.root.rotation.set(0, Math.PI, 0); this.ump.root.position.set(0.34, 0, 2.75); this.ump.root.rotation.set(0, Math.PI, 0); } this.p = null; this.play = null; this.sw = null; this.hist = []; this.ball.visible = false; this.trail.count = 0; if (this.batter) { this.batter.root.visible = true; this.batter.play(stance, 0, 1); } this.field.forEach((f) => { f.root.position.set(f.home.x, 0, f.home.z); f.root.lookAt(0, 0, 0); f.job = null; }); this.moodT = null; if (this.lostBat) { this.lostBat.removeFromParent(); this.lostBat = null; } if (this.batter?.bat) this.batter.bat.visible = true; if (state) { this.setState(state); this.placeRunners(state.bases); } }
   startPitch(m, batting) { const p = m.pitch; this.p = { ...p, t0: this.now() + WINDUP + m.hold, read: m.read, batting, slow: m.sigH === 'sharpshooter', warp: m.sigH === 'comet' }; this.sw = null; this.play = null; this.hist = []; this.whooshed = false; this.caught = false; }
   pitchT() { return this.p ? this.now() - this.p.t0 : -9; }
   doSwing(t, x, y, power) { this.sw = { t, x, y, power }; sfx.swing(); }
   result(m) {
     if (m.swing && !this.sw) this.doSwing(m.swing.t, m.swing.x, m.swing.y, m.swing.power);
-    this.res = m; if (!m.hit) { if (m.moves) this.sendRunners(m.moves, null); return; }
+    this.res = m; if (!m.hit) { if (m.kind === 'hbp') { this.bean = this.p.t0 + this.p.T; this.walkMoves = m.moves; } if (m.moves && !m.offer) this.sendRunners(m.moves, null); return; }
+    if (m.speed) this.speed = m.speed;
     const contact = m.swing.t + SWING_LEAD, t = Math.max(contact, this.pitchT()), from = pitchPos(this.p, Math.min(contact, this.p.T + 0.03));
     this.play = { m, at: this.p.t0 + t, sim: simulateHit(m.hit, MAPS[this.map.id]), from, begun: false, col: m.play?.result === 'HR' ? '#ffcf5a' : '#fff2d8' };
   }
@@ -76,6 +77,50 @@ export class Engine {
     if (m.kind !== 'play') return; this.setMode('play'); const pl = m.play; crowd(pl.result === 'HR' ? 1 : pl.bases ? 0.5 : 0.25); this.map.park.cheer(pl.result === 'HR' ? 2.2 : pl.bases ? 1.1 : 0.5);
     this.sendRunners(m.moves, pl); if (pl.who >= 2) { const f = this.field[pl.who - 2]; f.job = { x: pl.at[0], z: pl.at[2], t: pl.time }; }
     if (pl.throwTo && pl.arrive) { const b = BASES[pl.throwTo], c = this.field.filter((f, i) => i + 2 !== pl.who).sort((p, q) => Math.hypot(p.home.x - b[0], p.home.z - b[1]) - Math.hypot(q.home.x - b[0], q.home.z - b[1]))[0]; c.job = { x: b[0], z: b[1], t: Math.min(pl.arrive - 0.15, 2.2), cover: true }; }
+  }
+  // ---- charging the mound ----
+  startBrawl(intro) { // seats keep their figures: the pitcher and the hitter
+    if (!this.pitcher) return; this.fight = { t0: this.now(), intro: intro / 1000, m: [null, null], block: [0, 0], stun: [0, 0], out: null }; this.p = null; this.play = null; this.setMode('brawl'); this.snap = true; this.batter.root.visible = true; crowd(0.8); this.map.park.cheer(2);
+    this.crew = [...this.field, this.catcher, this.ump].map((f, i, a) => { const k = i / (a.length - 1), ang = Math.PI * (0.62 + 0.76 * k); f.from = [f.root.position.x, f.root.position.z]; f.spot = [Math.cos(ang) * 4.3, -17.5 + Math.sin(ang) * 4.6]; f.root.visible = true; return f; });
+  }
+  fightMove(m) { // what the server says happened
+    const w = this.fight, now = this.now(); if (!w) return; const s = m.seat;
+    if (m.act === 'bell') { w.bell = now; sfx.bell(); crowd(0.8); } if (m.act === 'jab' || m.act === 'hook') { w.m[s] = { a: m.act, t: now }; w.block[s] = 0; sfx.swing(); } if (m.act === 'block') w.block[s] = now + m.hold / 1000; if (m.act === 'drop') w.block[s] = 0;
+    if (m.act === 'blocked') { w.stun[s] = now + m.stun / 1000; w.m[s] = null; sfx.mitt(); } if (m.act === 'hit') { w.m[s] = { a: 'hurt', t: now }; w.block[s] = 0; const big = m.by === 'hook'; sfx.punch(big); this.shake = big ? 0.2 : 0.07; const f = s === this.state.pitcher ? this.pitcher : this.batter, o = f.root.position; this.burst([o.x + 0.1, 1.95, o.z], big ? 46 : 16, big ? 4 : 2.2, ['#ffd23d', '#fff', '#ff9b3d'], 0.5); if (big) crowd(0.6); }
+  }
+  endBrawl(winner) { const w = this.fight; if (!w) return; w.out = { winner, t: this.now() }; sfx.bell(); crowd(1); this.map.park.cheer(2); }
+  stepFight(now, t, dt) {
+    const w = this.fight, P = this.pitcher, B = this.batter, T = now - w.t0, seatP = this.state.pitcher, zP = -18.05, zB = -17.0, ease3 = (k) => k * k * (3 - 2 * k); this.ball.visible = false; this.trail.count = 0; const dur = Math.max(0.01, w.intro);
+    const go = w.intro ? clamp((T - 0.55) / (dur - 0.9), 0, 1) : 1, bx = this.bSide * 0.95 * (1 - go), bz = zB * go, o = B.root.position, moved = Math.hypot(bx - o.x, bz - o.z); // the hitter throws the bat down and marches out
+    if ((T > 0.35 || !w.intro) && !B.free) { this.dropBat(); B.hold(false); } o.set(bx, 0.24 * clamp((-bz - 15.4) / 1.4, 0, 1), bz); const face = go < 1 ? Math.atan2(-bx || 1e-6, zB - bz) : Math.PI; let d = face - B.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); B.root.rotation.set(0, B.root.rotation.y + d * Math.min(1, dt * 9), 0);
+    P.root.position.set(0, 0.24, MOUND_Z + (zP - MOUND_Z) * Math.min(1, T)); P.root.rotation.set(0, 0, 0); const head = (f) => v3([f.root.position.x, f.root.position.y + 1.68 * f.scale, f.root.position.z]);
+    const act = (f, seat, foe) => {
+      f.gaze = head(foe); const m = w.m[seat], q = m ? now - m.t : 9, k = w.out, s = k ? now - k.t : 0;
+      if (k) {
+        if (k.winner === seat) { f.tip(); const D = danceAt(seat === seatP ? 'flex' : this.dance, s - 0.7); f.gaze = null; if (s > 0.7) { f.root.position.y = 0.24 + D.y; f.root.rotation.set(0, -Math.PI / -2 + D.ry * 0.5, 0); f.tip(D.tip, 0); return f.ease(D.p, t, dt, 18); } return f.ease(F.guard, t, dt, 9); }
+        if (k.winner < 0) return f.ease(POSE.hips, t, dt, 5);
+        const g = Math.min(1, s / 0.62), fall = g * g; f.gaze = null; f.tip(-1.5 * fall + (g === 1 ? 0 : 0), 0.13 * fall + (g < 1 ? Math.sin(g * 3.14) * 0.16 : 0)); if (g === 1 && !k.thud) { k.thud = 1; sfx.mitt(); this.shake = 0.16; this.burst([0, 0.4, f.root.position.z], 60, 2.4, ['#c98d54', '#e8c79a'], 0.8); }
+        if (g === 1 && Math.random() < 0.12) { const h = f.root.position, a = t * 5; this.burst([h.x + Math.cos(a) * 0.3, 0.85, h.z + (foe === P ? 1.7 : -1.7) + Math.sin(a) * 0.3], 2, 0.3, ['#ffd23d'], 0.5); } return f.ease(F.ko, t, dt, 9); // out cold, seeing stars
+      }
+      if (now < w.stun[seat]) return f.play(dizzyAt(t), t, dt); if (m?.a === 'hurt' && q < 0.5) return f.play(hurtAt(q), t, dt); if (m?.a === 'jab' && q < 0.4) return f.play(jabAt(q), t, dt); if (m?.a === 'hook' && q < 0.98) return f.play(hookAt(q), t, dt);
+      const g = Float32Array.from(now < w.block[seat] ? F.block : F.guard), bob = Math.sin(t * 7 + seat * 2); g[AT.pel + 1] += bob * 0.016; g[AT.pel] += Math.sin(t * 3.4 + seat) * 0.03; g[AT.hR + 1] += bob * 0.02; g[AT.hL + 1] -= bob * 0.02; f.ease(g, t, dt, 16);
+    };
+    if (go < 1) { B.ph = (B.ph || 0) + moved / 2.1; B.gaze = head(P); if (T < 0.5) B.ease(POSE.arms, t, dt, 9); else B.ease(runAt(B.ph, 0.8), t, dt, 20); P.gaze = head(B); P.ease(T < 1.4 ? POSE.hips : F.guard, t, dt, 6); } else { act(B, 1 - seatP, P); act(P, seatP, B); }
+    if (!w.out) this.stepBat(dt); this.crew.forEach((f, i) => { // both benches come to watch
+      const k = w.intro ? clamp((T - 0.4 - i * 0.05) / (dur + 0.6), 0, 1) : 1, q = ease3(k), a = f.root.position, nx = f.from[0] + (f.spot[0] - f.from[0]) * q, nz = f.from[1] + (f.spot[1] - f.from[1]) * q, mv = Math.hypot(nx - a.x, nz - a.z); a.set(nx, 0, nz); f.ph = (f.ph || i * 0.3) + mv / 2.6; f.gaze = head(i % 2 ? P : B);
+      const want = mv > 0.004 ? Math.atan2(f.spot[0] - f.from[0], f.spot[1] - f.from[1]) : Math.atan2(-nx, -17.5 - nz); let y = want - f.root.rotation.y; y = Math.atan2(Math.sin(y), Math.cos(y)); f.root.rotation.set(0, f.root.rotation.y + y * Math.min(1, dt * 9), 0);
+      const cheer = w.out ? w.out.winner === seatP && f !== this.ump : Math.sin(t * 2 + i * 1.7) > 0.45 && w.bell; f.ease(mv > 0.004 ? runAt(f.ph, 0.9) : f === this.ump ? (w.out ? punchAt((now - w.out.t) % 1.4) : POSE.hips) : cheer ? POSE.arms : [POSE.hips, POSE.wait, POSE.stand][i % 3], t + i, dt, mv > 0.004 ? 24 : 8);
+    });
+    this.runners.forEach((f, i) => f.root.visible && f.ease(POSE.hips, t + i, dt, 4));
+  }
+  // after a homer: the hitter trots home, then dances at the plate
+  stepEncore(now, t, dt, h) {
+    const E = (this.enc ??= { t: now }), T = now - E.t, R = this.runners, from = this.play.m.moves.map((m) => m[0]), third = BASES[3], fans = R.filter((f, i) => i && from.includes(i)), me = R[0]; fans.forEach((f, i) => { const s = [-1.7, 1.7, -3.2][i]; f.root.visible = true; f.root.position.set(s, 0, 0.7 + Math.abs(s) * 0.1); f.root.rotation.set(0, Math.PI - s * 0.12, 0); f.gaze = null; });
+    me.root.visible = true; const k = clamp(T / 2.1, 0, 1), o = me.root.position;
+    if (k < 1) { const q = 0.62 + 0.38 * k, nx = third[0] * (1 - q), nz = third[1] * (1 - q), mv = Math.hypot(nx - o.x, nz - o.z); o.set(nx, 0, nz); me.root.rotation.set(0, Math.atan2(-third[0], -third[1]), 0); me.ph = (me.ph || 0) + (mv < 3 ? mv / 2.0 : 0); me.gaze = null; const p = runAt(me.ph, 0.55); if (T > 0.5) { p[AT.hR] = -0.3; p[AT.hR + 1] = 1.98; p[AT.hR + 2] = 0.1; } me.ease(p, t, dt, 22); fans.forEach((f, i) => f.ease(POSE.arms, t + i, dt, 8)); return; }
+    if (!E.home) { E.home = now; crowd(1); this.map.park.cheer(2.4); sfx.dance?.(); } const s = now - E.home, D = danceAt(this.dance, s);
+    [me, ...fans].forEach((f, i) => { const g = i ? danceAt(this.dance, s - 0.12 * i) : D, bx = i ? [-1.7, 1.7, -3.2][i - 1] : 0, bz = i ? 0.9 : -0.5; f.gaze = null; f.root.position.set(bx + (i ? 0 : g.x), g.y, bz - g.z * (i ? 0.5 : 1)); f.root.rotation.set(0, Math.PI + g.ry, 0); f.tip(g.tip); f.ease(g.p, t, dt, 26); });
+    if (D.fx && Math.random() < D.fx * 0.6) this.burst([o.x, Math.max(0.1, D.y), o.z], Math.ceil(D.fx * 9), 2.2, ['#ff7a1a', '#ffd23d', '#fff'], 0.6); if (Math.random() < 0.07) this.burst([(Math.random() - 0.5) * 9, 5 + Math.random() * 3, -1 + Math.random() * 3], 26, 2.4, FIREWORKS, 1.3);
   }
   // body language once a result is announced
   react(m) { const now = this.now(), good = m.play?.bases || m.kind === 'walk' || m.kind === 'hbp', done = m.k || m.kind === 'play'; this.moodT = { t: now, k: m.k, hr: m.play?.result === 'HR', call: m.kind === 'strike' || m.kind === 'miss', pitcher: done ? (good ? 'down' : 'up') : null }; }
@@ -110,26 +155,29 @@ export class Engine {
     this.stepCamera(now, t, dt); this.composer.render(dt);
   }
   stepShow(now, t, dt) {
+    if (this.show.role === 'dance') { const s = this.show, D = danceAt(s.dance, now - this.showT); s.root.position.set(D.x, 0.25 + D.y * 0.55, MOUND_Z + D.z * 0.6); s.root.rotation.y = 0.35 + D.ry; s.tip(D.tip); return s.ease(D.p, t, dt, 26); }
     const s = this.show, c = (now - this.showT) % 6; s.root.rotation.y = 0.3 + Math.sin(t * 0.35) * 0.45 + (s.role === 'pitcher' ? 0 : s.mirror ? 0.9 : -0.9);
-    if (s.role === 'pitcher') { const q = c - 3 - WINDUP; c > 3 && q < 1.3 ? s.play(throwAt(q), t, dt) : s.ease(c < 1 || c > 5 ? POSE.stand : POSE.set, t, dt, 4); }
+    if (s.role === 'pitcher') { const q = c - 3 - WINDUP; c > 3 && q < 1.3 ? s.play(throwAt(q, s.slot), t, dt) : s.ease(c < 1 || c > 5 ? POSE.stand : POSE.set, t, dt, 4); }
     else { const q = c - 4; q > 0 && q < 1.2 ? s.play(swingAt(q, [0, 0.85, 1]), t, dt) : q > -0.6 && q <= 0 ? s.play(loadAt((q + 0.6) / 0.6), t, dt) : s.ease(this.waggle(t), t, dt, 5); }
   }
   waggle(t) { const p = Float32Array.from(stance), a = Math.sin(t * 2.6), b = Math.cos(t * 2.6); p[AT.bat] += a * 0.09; p[AT.bat + 2] += b * 0.1; p[AT.hR + 1] += a * 0.012; p[AT.hL + 1] += a * 0.012; p[AT.pel] += Math.sin(t * 1.3) * 0.018; return p; }
   stepGame(now, t, dt) {
+    if (this.fight) return this.stepFight(now, t, dt);
     const p = this.p, pt = this.pitchT(), pos = this.ball.position, mood = this.moodT, mt = mood ? now - mood.t : 0, live = p && pt > 0 && pt < p.T + 0.2, eyes = pos.clone(); let show = false;
     const plate = v3([0, 1.1, 0]), mound = v3([0, 1.7, MOUND_Z]), hitting = this.play?.begun, watch = live || hitting ? eyes : null;
     // pitcher
     this.pitcher.gaze = pt < -0.75 || !p ? plate : hitting ? eyes : pt > -0.5 ? plate : null;
-    if (p && pt < 0.9) this.pitcher.play(throwAt(pt), t, dt);
+    if (p && pt < 0.9) this.pitcher.play(throwAt(pt, this.slot), t, dt);
     else if (mood?.pitcher === 'up' && mt < 1.4 && mt >= 0) this.pitcher.ease(this.along(pumpAt(mt), 1.1), t, dt, 16);
     else this.pitcher.ease(p ? this.along(mood?.pitcher === 'down' ? POSE.hips : POSE.stand, 1.1) : POSE.lookIn, t, dt, 5);
     // hitter
     const st = this.sw ? pt - this.sw.t : -1, B = this.batter; B.gaze = this.sw && st > 0 && !hitting ? null : watch || (B.root.visible ? mound : null);
-    if (this.sw && st >= 0) B.play(swingAt(st, [0, this.sw.y / 1.02, (this.sw.x * -this.bSide + 0.95) / 1.02]), t, dt);
+    if (this.bean && now > this.bean) { B.play(beanedAt(now - this.bean), t, dt); B.gaze = now - this.bean > 0.7 ? mound : null; }
+    else if (this.sw && st >= 0) B.play(swingAt(st, [0, this.sw.y / B.scale, (this.sw.x * -this.bSide + 0.95) / B.scale]), t, dt);
     else if (p && pt > -0.3 && pt < p.T + 0.12) B.ease(loadAt(clamp((pt + 0.3) / (p.T * 0.5 + 0.3), 0, 1)), t, dt, 22);
     else B.ease(p && pt > p.T ? POSE.after : this.waggle(t), t, dt, 6);
     if (mood?.k && mt > 0.5) B.ease(POSE.slump, t, dt, 5);
-    if (this.hideBat && now > this.hideBat) { this.hideBat = 0; this.dropBat(); B.root.visible = false; } this.stepBat(dt);
+    if (this.hideBat && now > this.hideBat) { this.hideBat = 0; this.dropBat(); B.root.visible = false; this.bean = 0; } this.stepBat(dt);
     // catcher and umpire
     const C = this.catcher, back = this.mode !== 'bat'; C.root.visible = this.ump.root.visible = back;
     if (back) {
@@ -153,12 +201,12 @@ export class Engine {
       if (pt < 0) { this.pitcher.handWorld('R', pos); this.trail.count = 0; show = pt > -0.5; }
       else {
         if (!this.whooshed) { this.whooshed = true; sfx.whoosh(p.mph); if (p.fire) this.shake = 0.06; }
-        const held = this.sw && !this.res ? Math.min(pt, p.T + 0.02) : pt; pos.set(...pitchPos(p, held)); const k = pt / p.T;
+        const held = this.sw && !this.res ? Math.min(pt, p.T + 0.02) : pt; if (pt < 0.02 || !p.off) { const a = this.pitcher.handWorld('R', v3([0, 0, 0])); p.off = [0, 1, 2].map((i) => clamp(a.getComponent(i) - p.rel[i], -0.6, 0.6)); } pos.set(...pitchPos(p, held)); const k = pt / p.T, near = Math.max(0, 1 - k * 5); pos.x += p.off[0] * near; pos.y += p.off[1] * near; pos.z += p.off[2] * near;
         if (p.ghost) op = clamp(Math.abs(k - 0.5) * 9 - 2, p.batting ? 0 : 0.18, 1);
         const known = k > p.read || !p.batting; this.trailCol.set(p.fire ? '#ff6a1a' : known ? PITCHES[p.type].color : '#ffffff'); this.pitchTrail(p, held, op, p.fire ? 2.2 : 1);
         if (p.fire && Math.random() < 0.7) this.burst(pos.toArray(), 3, 1.2, ['#ff7a1a', '#ffd23d'], 0.35);
       } this.ball.material.opacity = op;
-    } else if (p && !this.caught && pt >= p.T + 0.13) { this.caught = true; this.trail.count = 0; if (!this.res?.hit) sfx.mitt(); }
+    } else if (p && !this.caught && pt >= p.T + 0.13) { this.caught = true; this.trail.count = 0; if (this.res?.kind === 'hbp') { sfx.punch(true); this.shake = 0.12; this.burst([p.target[0], p.target[1], 0], 26, 2.4, ['#fff', '#ffd23d'], 0.4); } else if (!this.res?.hit) sfx.mitt(); }
     else if (this.play === null) this.trail.count = 0;
     this.ball.visible = show;
     // fielders
@@ -179,6 +227,7 @@ export class Engine {
       if (pose) f.ease(pose, t + i, dt, rate);
     });
     // runners
+    if (hit && pl.result === 'HR' && h > pl.time + 0.4) return this.stepEncore(now, t, dt, h);
     this.runners.forEach((f, i) => {
       if (!f.root.visible) return; const r = f.run; f.gaze = watch && !r ? watch : r ? null : mound; if (!r) return f.ease(p ? POSE.lead : POSE.wait, t + i, dt, 6);
       const raw = Math.max(0, now - r.t0) / r.per, len = r.to - r.from, k = raw < 0.3 ? (raw * raw) / 0.6 : raw - 0.15 + 0.15 * clamp((raw - 0.3) / Math.max(0.2, len - 0.3), 0, 1), q = Math.min(r.to, r.from + k), a = Math.floor(Math.min(q, r.to - 1e-4)), A = BASES[a % 4], Bn = BASES[(a + 1) % 4], u = q - a, o = f.root.position, px = o.x, pz = o.z;
@@ -205,10 +254,12 @@ export class Engine {
       case 'pitch': if (this.p) { e = [1.75, 3.0, -26.5]; l = [0, 1.35, 0]; f = 21; k = 7; } else { e = [0.7, 2.35, -20.4]; l = [0, 0.95, 0]; f = 13.5; k = 4.5; } break;
       case 'play': {
         e = [b.x * 0.3, 8 + b.y * 0.12, 15 + b.z * 0.5]; l = [b.x, b.y * 0.85 + 0.5, b.z]; f = 44; k = 4.2; const pl = this.play?.m.play, h = this.play ? now - this.play.at : 0;
-        if (pl?.result === 'HR' && h > pl.time + 0.5) { const r = this.runners.find((q) => q.run?.from === 0 && q.root.visible); if (r) { const o = r.root.position, m = Math.hypot(o.x, o.z + 19.4) || 1; e = [o.x * (1 - 6.5 / m), 1.9, (o.z + 19.4) * (1 - 6.5 / m) - 19.4]; l = [o.x, 1.15, o.z]; f = 34; k = 5; } } // trot round the bases with the hitter
+        if (pl?.result === 'HR' && this.enc?.home) { const s = now - this.enc.home; e = [Math.sin(s * 0.35) * 2.4, 1.75, -6.4]; l = [0, 1.05 + this.runners[0].root.position.y * 0.45, 0]; f = 32; k = 4; }
+        else if (pl?.result === 'HR' && h > pl.time + 0.4) { const r = this.runners.find((q) => q.run?.from === 0 && q.root.visible); if (r) { if (!this.enc?.cut) { (this.enc ??= { t: now }).cut = 1; this.snap = true; } const o = r.root.position, m = Math.hypot(o.x, o.z + 19.4) || 1; e = [o.x * (1 - 6.5 / m), 1.9, (o.z + 19.4) * (1 - 6.5 / m) - 19.4]; l = [o.x, 1.15, o.z]; f = 34; k = 5; } } // trot round the bases with the hitter
         else if (pl?.by && h > pl.time - 1.1) { const c = h < pl.time + THROW ? pl.at : b.toArray(), y = Math.max(1, c[1] * 0.8), d = Math.hypot(e[0] - c[0], 5 - y, e[2] - c[2]); e[1] = 5; l = [c[0], y, c[2]]; f = clamp((2 * Math.atan(3.1 / d) * 180) / Math.PI, 7, 44); k = 6; } // push in on the fielder
         break;
       }
+      case 'brawl': { const w = this.fight, T = w ? now - w.t0 : 9, z = this.batter ? this.batter.root.position.z : -17.5; if (w?.intro && T < w.intro - 0.5) { e = [5.2, 1.7, z + 3.4]; l = [0, 1.3, z - 1.5]; f = 40; k = 6; } else { e = w?.out ? [4.4, 2.3, -16.6] : [4.3, 1.75, -17.5]; l = [0, w?.out ? 0.95 : 1.28, -17.5]; f = 34; k = 3.4; } break; }
       case 'locker': e = [-0.55, 1.4, MOUND_Z + 4.1]; l = [-0.6, 1.17, MOUND_Z]; f = 36; k = 6; break;
       case 'tour': { const a = t * 0.1; e = [Math.sin(a) * 24, 9 + Math.sin(t * 0.2) * 3, 12 + Math.cos(a) * 9]; l = [Math.sin(a) * -20, 14, -F]; f = 56; k = 1.6; break; }
       default: { const a = Math.sin(t * 0.07) * 0.55; e = [Math.sin(a) * 30, 7.5, 6 + Math.cos(a) * 8]; l = [-Math.sin(a) * 60, 21, -F]; f = 58; k = 2; }

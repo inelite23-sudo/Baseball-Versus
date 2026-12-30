@@ -20,8 +20,11 @@ Any other host that runs Node 18 or newer also works: start command `node server
 
 | | |
 |---|---|
-| Pitch | `1`–`5` pick a pitch, mouse aims, hold left button and release on the gold arc |
+| Pitch | `1`–`5` pick a pitch, mouse aims, hold left button and let go in the gold arc, then click again as the marker crosses the green zone |
 | Hit | Mouse moves the ring, left click swings, right click is a power swing |
+| Hit by a pitch | `F` charges the mound, or take your base |
+| Fight | Left click jabs, right click throws a haymaker, hold `Space` to block |
+| After a homer | `Space` skips the celebration |
 | Signature | `Q` when the meter is full |
 | Menu | `Esc` |
 
@@ -31,7 +34,8 @@ A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends
 
 ## Where things are
 
-- `shared/data.js` pitches, archetypes, maps and looks. Change numbers here to rebalance.
+- `shared/data.js` pitches, archetypes, builds, celebrations, maps and looks. Change numbers here to rebalance.
+- `shared/traits.js` the strengths that switch on by situation (inside or outside pitches, runners on base and so on).
 - `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
 - `server/` the web server, match rules and computer opponent. The server decides every outcome.
 - `public/js/` `maps.js` worlds, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `engine.js` camera and drawing, `main.js` screens and controls.

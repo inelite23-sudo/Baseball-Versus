@@ -83,3 +83,40 @@ test('two browsers over the network: join, play, drop, rejoin, forfeit', async (
     const res = await fetch(`http://localhost:${g.port}/..%2fpackage.json`); assert.equal(res.status, 404);
   } finally { g.stop(); }
 });
+
+// ---- archetypes, throwing and brawls ----
+const { hitterMods, pitcherMods } = await import('../shared/traits.js');
+const { HITTER_TYPES, SLOTS, CELEBRATIONS, BUILDS } = await import('../shared/data.js');
+const { HITTER_TRAITS, PITCHER_TRAITS, HITTER_PERKS } = await import('../shared/traits.js');
+const { Brawl } = await import('../server/brawl.js');
+const calm = { inside: 0, y: 0.85, mph: 90, balls: 1, strikes: 1, on: 0, aimX: 0, aimY: 0.85, aimIn: 0, thrown: 3 };
+test('situational traits help when they should', () => {
+  const f = (t, c, o) => hitterMods(HITTER_TYPES[t], null, { ...calm, ...c }, o);
+  assert.ok(f('crusher', { inside: 0.2 }).ev > 1 && f('crusher', { inside: -0.2 }).ev < 1); assert.ok(f('slicer', { inside: -0.2 }).reach > 1 && f('slicer', { inside: 0.2 }).window < 1);
+  assert.ok(f('captain', { on: 3 }).ev > f('captain', { on: 1 }).ev && f('captain', { on: 0 }).ev === 1); assert.ok(f('captain', { on: 0 }, { sig: 'captain' }).ev > 1.1);
+  assert.equal(f('crusher', { inside: 0.2 }, { sure: true }).ev, 1, 'location stays secret before the pitch');
+  assert.ok(pitcherMods(PITCHER_TYPES.closer, null, { ...calm, risp: true }).mph > 0);
+  for (const t of Object.values(HITTER_TYPES)) assert.ok(HITTER_TRAITS[t.trait]); for (const t of Object.values(PITCHER_TYPES)) assert.ok(PITCHER_TRAITS[t.trait]);
+});
+test('release timing moves the ball the right way, and every arm angle hits its target', () => {
+  const base = { type: 'four', x: 0, y: 0.85, charge: 0.85, stats: statsFor(PITCHER_TYPES, { type: 'surgeon', bonus: {} }), stamina: 100, hand: 'R', map: MAPS.skyhold, tempo: 2 };
+  const y = (acc) => { let s = 0; for (let i = 0; i < 200; i++) s += buildPitch({ ...base, acc }, Math.random).target[1]; return s / 200; };
+  assert.ok(y(-0.8) > 0.93 && y(0.8) < 0.77); for (const slot in SLOTS) { const p = buildPitch({ ...base, slot }, Math.random), q = pitchPos(p, p.T); assert.ok(Math.abs(q[0] - p.target[0]) < 1e-6 && Math.abs(q[1] - p.target[1]) < 1e-6); }
+  const c = cleanProfile({ look: { build: '__proto__', dance: 'x' }, pitcher: { slot: 'constructor', perk: 'toString' }, hitter: { perk: 9 } }); assert.ok(BUILDS[c.look.build] && CELEBRATIONS[c.look.dance] && SLOTS[c.pitcher.slot] && HITTER_PERKS[c.hitter.perk]);
+});
+test('brawl: jab stops a haymaker, block stops a jab, haymaker breaks a block', () => {
+  let t = 0, q = [], out = null; const mk = () => { t = 0; q = []; out = null; const after = (ms, f) => q.push([t + ms, f]); return new Brawl({ after, now: () => t, say() {}, done: (w) => (out = w) }); };
+  const run = (to) => { for (;;) { q.sort((a, b) => a[0] - b[0]); if (!q.length || q[0][0] > to) break; const [at, f] = q.shift(); t = at; f(); } t = to; };
+  let b = mk(); b.act(0, 'hook'); run(100); b.act(1, 'jab'); run(1500); assert.deepEqual(b.hp, [92, 100]);
+  b = mk(); b.act(0, 'block'); b.act(1, 'jab'); run(300); assert.deepEqual(b.hp, [100, 100]); b.act(1, 'hook'); run(500); assert.equal(b.f[1].seq, 2, 'still off balance');
+  b = mk(); b.act(0, 'block'); b.act(1, 'hook'); run(600); assert.ok(b.hp[0] < 100); run(30000); assert.equal(out, 1, 'most health left wins at the bell');
+});
+test('a hit batter can charge the mound, and the game carries on', async () => {
+  const room = new Room('HBPX', { speed: 60 }), logs = [[], []]; let me = [];
+  const seat = (i) => ({ rtt: 0, send(m) { logs[i].push(m); if (m.type === 'charge' && m.seat === i) room.handle(me[i], { type: 'charge', go: true }); if (m.type === 'fight' && i === 1 && m.act !== 'over') setTimeout(() => room.handle(me[1], { type: 'punch', act: 'jab' }), 8); } });
+  me = [seat(0), seat(1)]; room.join(me[0], {}, 'a'); room.join(me[1], {}, 'b'); me.forEach((c) => room.handle(c, { type: 'ready', ready: true }));
+  const until = async (f) => { for (let i = 0; i < 400; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error('timed out in ' + room.phase); };
+  await until(() => room.phase === 'await'); room.rng = () => 0.5; for (let k = 0; k < 9 && !logs[0].some((m) => m.kind === 'hbp'); k++) { await until(() => room.phase === 'await'); room.throwPitch({ pitch: 'four', x: -0.95, y: 1, charge: 0.85 }); room.handle(me[1], { type: 'take', id: room.g.pitchId }); }
+  await until(() => logs[0].some((m) => m.type === 'fought')); assert.equal(logs[0].find((m) => m.type === 'fought').winner, 1); assert.ok(room.g.bases[0]); assert.ok(room.g.dazed[0] > 0);
+  const n = logs[0].filter((m) => m.type === 'await').length; await until(() => logs[0].filter((m) => m.type === 'await').length > n); room.close();
+});

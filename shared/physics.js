@@ -1,6 +1,6 @@
 // Ball flight, contact and fielding. Shared so the browser draws exactly what the server ruled.
 // Axes: home plate is the origin, +y up, -z toward centre field, +x toward first base side.
-import { PITCHES } from './data.js';
+import { PITCHES, SLOTS } from './data.js';
 
 export const MOUND_Z = -18.4, RELEASE_Z = -17, WINDUP = 1.15, SWING_LEAD = 0.09;
 export const ZONE = { x: 0.3, y0: 0.5, y1: 1.2 };
@@ -11,22 +11,30 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const gauss = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 
 // ---------- pitching ----------
-export function buildPitch({ type, x, y, charge, stats, stamina, hand, map, tempo, ease = {}, sig, slow }, rng) {
+export const sweetSpot = (stats, ease = {}) => (ease.sweet ?? 0) + stats.control * 0.01; // release timing this close to centre is perfect
+export function breakOf(type, stats, map, ease, slot, hand, mods = {}) { // [x, y] metres of movement
+  const P = PITCHES[type], A = SLOTS[slot], mv = (0.72 + stats.movement * 0.056) * map.brk * (ease.brk ?? 1) * (mods.brk ?? 1);
+  return [P.arm * A.arm * (hand === 'L' ? 1 : -1) * mv, (P.rise * A.rise + A.lift) * mv];
+}
+// charge: 0-1 effort (0.85 is ideal, above 0.93 is overthrowing). acc: release timing, -1 early (high) to 1 late (low), 0 perfect.
+export function buildPitch({ type, x, y, charge, acc = 0, stats, stamina, hand, map, tempo, ease = {}, sig, slow, slot = 'three', mods = {} }, rng) {
   const P = PITCHES[type], h = hand === 'L' ? 1 : -1; // arm side sign on x
   const tired = 1 - stamina / 100;
-  const miss = Math.abs(charge - 0.85);
-  let mph = P.mph + (stats.velocity - 5) * 1.3 + (charge - 0.85) * 12 - tired * 5 + gauss(rng) * 0.5;
-  let spread = (0.035 + miss * 0.42) * (1.55 - stats.control * 0.1) * (1 + P.wild * 0.7) * (1 + tired * 0.8) * (ease.spread ?? 1);
-  let mv = (0.72 + stats.movement * 0.056) * map.brk * (ease.brk ?? 1);
+  const A = SLOTS[slot], miss = Math.abs(charge - 0.85), off = Math.sign(acc) * Math.max(0, Math.abs(acc) - sweetSpot(stats, ease));
+  let mph = P.mph + (stats.velocity - 5) * 1.3 + (charge - 0.85) * 12 - tired * 5 + gauss(rng) * 0.5 + (mods.mph || 0);
+  let spread = (0.032 + miss * 0.24) * (mods.spread ?? 1) * (1.55 - stats.control * 0.1) * (1 + P.wild * 0.7) * (1 + tired * 0.8) * (ease.spread ?? 1);
+  let mv = (0.72 + stats.movement * 0.056) * map.brk * (ease.brk ?? 1) * (mods.brk ?? 1), slip = Math.abs(off) * 0.34 * (1.5 - stats.control * 0.08) * (1 + P.wild * 0.5) * (ease.spread ?? 1) * (mods.spread ?? 1);
   if (sig === 'flamethrower') mph += 9;
-  if (sig === 'surgeon') spread = 0;
+  if (sig === 'surgeon') spread = slip = 0;
+  if (sig === 'workhorse') { spread *= 0.25; slip *= 0.25; }
   if (sig === 'illusionist') mv *= 1.1;
-  const tx = clamp(x + gauss(rng) * spread, -0.95, 0.95), ty = clamp(y + gauss(rng) * spread, 0.08, 2.1);
+  // letting go early sails it high to the arm side, late buries it low to the glove side
+  const dir = Math.sign(off), tx = clamp(x - dir * h * slip * 0.6 + gauss(rng) * spread, -1.05, 1.05), ty = clamp(y - dir * slip + gauss(rng) * spread, 0.08, 2.1);
   const pitch = {
     type, mph: Math.round(mph * 10) / 10,
     T: (-RELEASE_Z / (mph * 0.44704)) * tempo * (slow ? 1.34 : 1),
-    rel: [h * 0.45, 2.05, RELEASE_Z], target: [tx, ty],
-    brk: [P.arm * h * mv, P.rise * mv],
+    rel: [h * A.rel[0], A.rel[1], RELEASE_Z], target: [tx, ty],
+    brk: [P.arm * A.arm * h * mv, (P.rise * A.rise + A.lift - (sig === 'groundskeeper' ? 0.45 : 0)) * mv],
     wob: P.wobble ? [P.wobble * mv, rng() * 6.28, 1.4 + rng() * 0.9] : null,
     worm: sig === 'bender' ? (rng() < 0.5 ? -0.55 : 0.55) : 0,
     ghost: sig === 'illusionist', fire: sig === 'flamethrower', laser: sig === 'surgeon',
@@ -53,7 +61,7 @@ export const isStrike = ([x, y], grow = 0) => Math.abs(x) <= ZONE.x + 0.035 + gr
 export const swingWindow = (s, power, ease = {}) => (0.078 + 0.0052 * s.contact) * (power ? 0.8 : 1) * (ease.window ?? 1);
 export const swingRadius = (s, power, ease = {}) => (0.15 + 0.009 * s.contact) * (power ? 0.8 : 1) * (ease.reach ?? 1);
 
-export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig, ease = {} }, rng) {
+export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig, ease = {}, ev: boost = 1, loft = 0 }, rng) {
   const dt = t - (pitch.T - SWING_LEAD), win = swingWindow(stats, power, ease), r = swingRadius(stats, power, ease);
   const dx = x - pitch.target[0], dy = y - pitch.target[1], e = Math.hypot(dx / (r * 1.45), dy / r), tn = dt / win;
   const info = { dt: Math.round(dt * 1000), timing: Math.abs(tn) < 0.25 ? 'Perfect' : tn < 0 ? (tn < -0.65 ? 'Very early' : 'Early') : tn > 0.65 ? 'Very late' : 'Late' };
@@ -62,8 +70,9 @@ export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig, ease = {
   const side = bats === 'L' ? -1 : 1;
   let ev = 20 + 24 * q + stats.power * 0.55 * q + (pitch.mph - 88) * 0.06 + gauss(rng) * 1.3;
   if (power) ev *= 1.09;
+  ev *= boost; if (sig === 'enforcer') ev *= 1.15;
   if (sig === 'titan') ev = ev * 1.12 + 1;
-  let la = 11 + (-dy / r) * 40 + gauss(rng) * 5;
+  let la = 11 + loft + (-dy / r) * 40 + gauss(rng) * 5;
   const phi = tn * 52 * side + gauss(rng) * 5;
   const foul = Math.abs(phi) > 45 || (e > 0.86 && rng() < 0.65);
   if (foul && Math.abs(phi) <= 45) la = 50 + rng() * 30;

@@ -2,7 +2,8 @@
 import { Engine } from './engine.js';
 import { sfx, crowd, unlock, toggleSound, soundOn } from './audio.js';
 import * as D from '/shared/data.js';
-import { ZONE, SWING_LEAD, swingRadius, pitchPos } from '/shared/physics.js';
+import * as T from '/shared/traits.js';
+import { ZONE, SWING_LEAD, swingRadius, sweetSpot, breakOf, pitchPos } from '/shared/physics.js';
 
 const $ = (s) => document.querySelector(s), ui = $('#ui'), hud = $('#hud'), modal = $('#modal'), over = $('#over'), view = $('#view');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -44,7 +45,7 @@ const on = {
     G = { you: m.you, players: m.players, settings: m.settings, state: m.state, phase: 'intro', pick: 0, marks: [], aim: [0, 0.85] }; screen = 'game'; ui.replaceChildren(); modal.hidden = true;
     engine.setMap(m.settings.map); engine.setCast(m.players, m.state); engine.setMode(m.resumed ? myView() : 'tour'); buildHud(); if (!m.resumed) { sfx.start(); crowd(0.7); banner(D.MAPS[m.settings.map].name, `${names()[1]} at ${names()[0]}`, { long: true }); setTimeout(() => G && engine.setMode(myView()), 2700); }
   },
-  await(m) { if (!G) return; clearTimeout(G.reveal); const newBatter = m.state.balls + m.state.strikes === 0; if (newBatter) G.marks = []; Object.assign(G, { state: m.state, phase: 'await', pitch: null, swung: false, charge: null, deadline: performance.now() + m.clock }); engine.resetPitch(m.state); engine.setMode(myView()); renderHud(); },
+  await(m) { if (!G) return; endFight(); clearTimeout(G.reveal); const newBatter = m.state.balls + m.state.strikes === 0; if (newBatter) G.marks = []; Object.assign(G, { state: m.state, phase: 'await', pitch: null, swung: false, charge: null, power: null, deadline: performance.now() + m.clock }); engine.resetPitch(m.state); engine.setMode(myView()); renderHud(); },
   armed(m) { if (!G) return; G.state.armed[m.seat] = true; sfx.arm(); const p = G.players[m.seat], part = G.state.pitcher === m.seat ? D.PITCHER_TYPES[p.pitcher.type] : D.HITTER_TYPES[p.hitter.type]; banner(part.sig.name, `${p.name} is charged up`, { color: p.look.glow }); renderHud(); },
   pitch(m) { if (!G) return; Object.assign(G, { phase: 'flight', pitch: m, swung: false, charge: null, res: null }); G.state.energy = m.energy; G.state.stamina = m.stamina; G.state.armed = [false, false]; engine.res = null; engine.startPitch(m, !pitching()); renderHud(); },
   result(m) {
@@ -52,11 +53,29 @@ const on = {
     const p = G.pitch?.pitch, wait = p ? Math.max(0, p.T + 0.1 - engine.pitchT()) : 0, d = m.kind === 'play' ? wait + m.play.time + (m.play.bases || !m.play.arrive ? 0.1 : 0.5) : m.kind === 'foul' ? wait + 0.35 : wait;
     G.reveal = setTimeout(() => reveal(m), d * 1000);
   },
-  switch(m) { if (!G) return; if (G.res?.capped) toast('Eight runs in. That half-inning is over.'); G.state = m.state; G.phase = 'switch'; G.marks = []; engine.setCast(G.players, m.state); engine.setMode('tour'); renderHud(); const me = pitching(); banner(m.extra ? 'Extra innings' : me ? 'You pitch' : 'You hit', m.extra ? `${me ? 'You pitch' : 'You hit'}. A runner starts on second.` : `${m.state.top ? 'Top' : 'Bottom'} of inning ${m.state.inning}`, { long: true }); },
+  charge(m) {
+    if (!G) return; G.phase = 'charge'; const mine = m.seat === G.you; if (!mine) return banner('Uh oh', `${otherName()} is staring you down`, { long: true, color: '#ff5436' });
+    const left = h('i', { css: { width: '100%' } }), say = (go) => () => { sfx.click(); send({ type: 'charge', go }); endFight(); };
+    H.ask?.remove(); hud.append((H.ask = h('div.ask', {}, h('h3', {}, 'That one hurt'), h('p', {}, 'First base is yours either way. Win the fight for energy and a rattled pitcher. Lose it and you’ll be the one seeing stars.'), h('div.acts', {}, h('button.btn.go', { onclick: say(true) }, 'Charge the mound (F)'), h('button.btn', { onclick: say(false) }, 'Take your base')), h('div.meter', {}, left)))); void left.offsetWidth; left.style.transition = `width ${m.ms}ms linear`; left.style.width = '0%';
+  },
+  charged(m) { if (!G) return; endFight(); if (!m.go) { engine.bean = 0; engine.sendRunners(engine.walkMoves || [], null); if (pitching()) banner('No fight today', `${otherName()} jogs to first`); } },
+  brawl(m) {
+    if (!G) return; endFight(); G.phase = 'brawl'; engine.startBrawl(m.intro); renderHud(); if (m.intro) banner(pitching() ? 'Here they come' : 'Go get ’em', 'Both benches clear', { long: true, color: '#ff5436' });
+    const bar = (i, r) => { const f = h('i', { css: { width: '100%' } }); H['hp' + i] = f; return h('div.hp' + (r ? '.r' : ''), {}, h('b', {}, G.players[i].name), h('div', {}, f)); }, P = G.state.pitcher;
+    hud.append((H.fight = h('div.fight', {}, h('div.bars', {}, bar(1 - P), (H.bell = h('span', {}, '')), bar(P, true)), h('div.keys', {}, h('span', {}, h('kbd', {}, 'Left click'), 'Jab. Fast, stops a haymaker.'), h('span', {}, h('kbd', {}, 'Right click'), 'Haymaker. Slow, breaks a block.'), h('span', {}, h('kbd', {}, 'Hold Space'), 'Block. Makes jabs bounce off.'))))); if (m.hp) setHp(m.hp);
+  },
+  fight(m) { if (!G) return; engine.fightMove(m); if (m.act === 'bell') { G.bell = performance.now() + m.ms; banner('Fight', '', { color: '#ffc44d' }); } if (m.hp) setHp(m.hp); },
+  fought(m) {
+    if (!G) return; G.state = m.state; G.phase = 'result'; G.bell = 0; H.bell && (H.bell.textContent = ''); H.fight?.querySelector('.keys').remove(); setHp(m.hp); engine.endBrawl(m.winner); const won = m.winner === G.you; setTimeout(() => { if (!G) return; won ? sfx.hr() : sfx.out(); banner(m.winner < 0 ? 'Broken up' : won ? 'Knockout' : 'You got rocked', m.winner < 0 ? 'The umpire has seen enough' : won ? `+40 signature energy. ${otherName()} is dazed.` : `You are dazed for a few pitches${pitching() ? ' and your arm is sore' : ''}.`, { long: true, color: won ? '#ffc44d' : m.winner < 0 ? '#f6ecd8' : '#ff5436' }); }, 700); renderHud();
+  },
+  switch(m) { if (!G) return; endFight(); if (G.res?.capped) toast('Eight runs in. That half-inning is over.'); G.state = m.state; G.phase = 'switch'; G.marks = []; engine.setCast(G.players, m.state); engine.setMode('tour'); renderHud(); const me = pitching(); banner(m.extra ? 'Extra innings' : me ? 'You pitch' : 'You hit', m.extra ? `${me ? 'You pitch' : 'You hit'}. A runner starts on second.` : `${m.state.top ? 'Top' : 'Bottom'} of inning ${m.state.inning}`, { long: true }); },
   peer(m) { if (m.left) { if (G) G.left = true; toast('Your opponent left.'); const b = $('#again'); if (b) { b.disabled = true; b.textContent = 'Opponent left'; } } else toast(m.online ? 'Your opponent is back.' : 'Your opponent dropped. Holding their spot for 45 seconds.'); },
-  over(m) { if (!G) return; clearTimeout(G.reveal); G.state = m.state; G.phase = 'over'; engine.setMode('tour'); engine.setState(m.state); hud.hidden = true; const won = m.winner === G.you; if (won) sfx.hr(); else sfx.out(); crowd(1); engine.map.park.cheer(2); showOver(m, won); },
+  over(m) { if (!G) return; endFight(); clearTimeout(G.reveal); G.state = m.state; G.phase = 'over'; engine.setMode('tour'); engine.setState(m.state); hud.hidden = true; const won = m.winner === G.you; if (won) sfx.hr(); else sfx.out(); crowd(1); engine.map.park.cheer(2); showOver(m, won); },
   rematch(m) { if (G && m.seat !== G.you) toast(`${otherName()} wants a rematch.`); },
 };
+function setHp(hp) { [0, 1].forEach((i) => H['hp' + i] && (H['hp' + i].style.width = hp[i] + '%')); }
+function endFight() { H.ask?.remove(); H.fight?.remove(); H.ask = H.fight = null; if (G) { G.bell = 0; G.block = false; } }
+const punch = (act) => { if (G?.phase === 'brawl' && G.bell) send({ type: 'punch', act }); };
 const myView = () => (pitching() ? 'pitch' : 'bat');
 
 function reveal(m) {
@@ -69,12 +88,12 @@ function reveal(m) {
     case 'miss': return m.k ? (sfx.out(), crowd(0.5), say('Struck out', t || 'Swung through it', { color: bad })) : say('Swing and a miss', t, { color: gold });
     case 'foul': return say('Foul', t);
     case 'walk': return say('Walk', score || 'Ball four', { color: good });
-    case 'hbp': return say('Hit by pitch', score || 'Take your base', { color: good });
+    case 'hbp': return say('Hit by pitch', score || (mine ? 'Right in the ribs' : 'That got away from you'), { color: good });
     case 'play': {
-      const info = [`${m.evMph} mph off the bat`, P.bases && !P.infield ? `${m.ft} ft` : '', score].filter(Boolean).join(' · ');
-      if (P.result === 'HR') { sfx.hr(); crowd(1); return say(m.runs === 4 ? 'Grand slam' : 'Home run', `${m.ft} ft · ${m.evMph} mph off the bat${m.runs > 1 ? ` · ${m.runs} runs` : ''}`, { long: true, color: gold }); }
+      const why = m.notes?.hit.slice(0, 2).join(', '), info = [`${m.evMph} mph off the bat`, P.bases && !P.infield ? `${m.ft} ft` : '', score, why].filter(Boolean).join(' · ');
+      if (P.result === 'HR') { sfx.hr(); crowd(1); return say(m.runs === 4 ? 'Grand slam' : 'Home run', `${m.ft} ft · ${m.evMph} mph off the bat${m.runs > 1 ? ` · ${m.runs} runs` : ''}${why ? ` · ${why}` : ''}`, { long: true, color: gold }); }
       if (P.bases) { sfx.hit(); crowd(0.7); return say(P.rule ? 'Ground-rule double' : ['', 'Single', 'Double', 'Triple'][P.bases], info, { color: good }); }
-      sfx.out(); return say(P.how, [`To ${P.by}`, score, t].filter(Boolean).join(' · '), { color: bad });
+      sfx.out(); return say(P.how, [`To ${P.by}`, score, t, m.notes?.bad.length ? 'Not your pitch' : m.notes?.pitch[0]].filter(Boolean).join(' · '), { color: bad });
     }
   }
 }
@@ -99,33 +118,38 @@ function openModal(...kids) { modal.replaceChildren(h('div.box', {}, ...kids)); 
 const closeModal = () => { modal.hidden = true; };
 function help() {
   openModal(h('h2', {}, 'How to play'), h('dl', {},
-    h('dt', {}, 'Pitching'), h('dd', {}, 'Pick a pitch with 1 to 5. Aim with the mouse. Hold the left button and let go when the ring reaches the gold arc. Too early or too late and the ball wanders.'),
+    h('dt', {}, 'Pitching'), h('dd', {}, 'Pick a pitch with 1 to 5. Aim with the mouse. Hold the left button to build power and let go in the gold arc. Then click again when the marker crosses the green zone. Early sails high, late dives low. Filling past the gold throws harder but wanders and tires your arm.'),
+    h('dt', {}, 'Mixing it up'), h('dd', {}, 'Throw the same pitch three times running and it gets easier to time. A big change of speed makes it harder. Dots show which way each pitch will move.'),
     h('dt', {}, 'Hitting'), h('dd', {}, 'Move the ring to where the ball will cross. Left click swings. Right click swings harder with a smaller ring and tighter timing. Do nothing to take the pitch.'),
     h('dt', {}, 'Timing'), h('dd', {}, 'Swing early to pull the ball, late to push it the other way. Get the ring slightly under the ball to lift it.'),
     h('dt', {}, 'Signature'), h('dd', {}, 'Strikes, hits and good takes charge your meter. When it is full, press Q to arm your archetype’s special for the next pitch.'),
+    h('dt', {}, 'Traits'), h('dd', {}, 'Every type has a strength that switches on in the right moment, and you pick one more in the locker room. Active ones glow at the top of the screen.'),
+    h('dt', {}, 'Hit by a pitch'), h('dd', {}, 'You can take your base or charge the mound. Jabs stop haymakers, blocks stop jabs, haymakers break blocks.'),
     h('dt', {}, 'Fielding'), h('dd', {}, 'Fielders and runners play on their own. You only ever control the pitcher or the hitter.')), h('div.acts', {}, h('button.btn.go', { onclick: closeModal }, 'Got it')));
 }
 let tab = 'look';
 function locker(t = tab) {
   tab = t; const top = ui.querySelector('.scroll')?.scrollTop || 0, same = screen === 'locker' && ui.dataset.tab === t; screen = 'locker'; ui.dataset.tab = t;
-  engine.setMode('locker'); engine.showcase(profile.look, t === 'hitter' ? 'hitter' : 'pitcher', profile.name);
+  engine.setMode('locker'); engine.showcase(profile.look, t === 'pitcher' || t === 'look' ? 'pitcher' : t === 'dance' ? 'dance' : 'hitter', profile.name, profile.pitcher.slot); if (engine.show) engine.show.dance = profile.look.dance;
   const L = profile.look, set = (f) => () => { f(); profile = D.cleanProfile(profile); saveProfile(); sfx.pick(); locker(); };
   const sw = (list, key, label) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, list.map((c) => h('button.sw', { css: { '--c': c }, ...pressed(L[key] === c), 'aria-label': `${label} ${c}`, onclick: set(() => (L[key] = c)) }))));
   const chips = (set_, key, label) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, Object.entries(set_).map(([id, o]) => h('button.btn' + (L[key] === id ? '.on' : ''), { ...pressed(L[key] === id), onclick: set(() => (L[key] = id)) }, o.name))));
-  const part = (key, types, labels) => {
-    const P = profile[key], T = types[P.type], used = Object.values(P.bonus).reduce((a, b) => a + b, 0), left = D.BONUS_POINTS - used;
+  const pickOne = (label, set_, val, put, wide) => h('div', {}, h('label.f', {}, label), h('div.' + (wide ? 'types' : 'pitchpick'), {}, Object.entries(set_).map(([id, o]) => h('button.card.small', { ...pressed(val === id), onclick: set(() => put(id)) }, h('b', {}, o.name), o.blurb && h('small', {}, o.blurb)))));
+  const part = (key, types, labels, traits, perks) => {
+    const P = profile[key], K = types[P.type], full = D.statsFor(types, P, L.build), used = Object.values(P.bonus).reduce((a, b) => a + b, 0), left = D.BONUS_POINTS - used;
     return [h('div.types', {}, Object.entries(types).map(([id, o]) => h('button.card', { ...pressed(P.type === id), onclick: set(() => { P.type = id; }) }, h('b', {}, o.name), h('small', {}, o.blurb)))),
-      h('div.sig', {}, h('b', {}, `Signature: ${T.sig.name}. `), T.sig.blurb),
-      h('div', {}, h('label.f', {}, `Skill points left: ${left}`), Object.entries(labels).map(([k, name]) => h('div.stat', {}, h('span', {}, name), h('div.pips', {}, Array.from({ length: 10 }, (_, i) => h('i' + (i < T.stats[k] ? '.a' : i < T.stats[k] + P.bonus[k] ? '.b' : '')))), h('div.step', {}, h('button', { disabled: !P.bonus[k], 'aria-label': `Less ${name}`, onclick: set(() => P.bonus[k]--) }, '−'), h('button', { disabled: !left || T.stats[k] + P.bonus[k] >= D.STAT_CAP, 'aria-label': `More ${name}`, onclick: set(() => P.bonus[k]++) }, '+')))))];
+      h('div.sig', {}, h('b', {}, `Strength: ${traits[K.trait].name}. `), traits[K.trait].blurb), h('div.sig', {}, h('b', {}, `Signature: ${K.sig.name}. `), K.sig.blurb),
+      h('div', {}, h('label.f', {}, `Skill points left: ${left}`), Object.entries(labels).map(([k, name]) => h('div.stat', {}, h('span', {}, name), h('div.pips', {}, Array.from({ length: 10 }, (_, i) => h('i' + (i >= full[k] ? '' : i < K.stats[k] ? '.a' : '.b')))), h('div.step', {}, h('button', { disabled: !P.bonus[k], 'aria-label': `Less ${name}`, onclick: set(() => P.bonus[k]--) }, '−'), h('button', { disabled: !left || K.stats[k] + P.bonus[k] >= D.STAT_CAP, 'aria-label': `More ${name}`, onclick: set(() => P.bonus[k]++) }, '+'))))), pickOne('Pick one more trait', perks, P.perk, (id) => (P.perk = id), true)];
   };
   const body = t === 'look' ? [
     h('div.two', {}, h('div', {}, h('label.f', { htmlFor: 'pn' }, 'Name'), h('input', { id: 'pn', type: 'text', maxLength: 14, value: profile.name, onchange: (e) => { profile = D.cleanProfile({ ...profile, name: e.target.value }); saveProfile(); e.target.value = profile.name; } })), h('div', {}, h('label.f', { htmlFor: 'nn' }, 'Jersey number'), h('input', { id: 'nn', type: 'number', min: 0, max: 99, value: L.number, onchange: (e) => set(() => (L.number = e.target.value))() }))),
-    chips(D.BODIES, 'body', 'Body'), chips(D.HELMETS, 'helmet', 'Headgear'), chips(D.BATS, 'bat', 'Bat'), sw(D.COLORS, 'primary', 'Jersey'), sw(D.COLORS, 'secondary', 'Trim and pants'), sw(D.SKINS, 'skin', 'Skin or crystal colour'), sw(['#58e0ff', '#7dffb0', '#ffd23d', '#ff7a3d', '#ff5a9e', '#b07bff', '#ffffff'], 'glow', 'Glow'),
+    pickOne('Build', D.BUILDS, L.build, (id) => (L.build = id)), chips(D.BODIES, 'body', 'Body'), chips(D.HELMETS, 'helmet', 'Headgear'), chips(D.BATS, 'bat', 'Bat'), sw(D.COLORS, 'primary', 'Jersey'), sw(D.COLORS, 'secondary', 'Trim and pants'), sw(D.SKINS, 'skin', 'Skin or crystal colour'), sw(['#58e0ff', '#7dffb0', '#ffd23d', '#ff7a3d', '#ff5a9e', '#b07bff', '#ffffff'], 'glow', 'Glow'),
     h('div.two', {}, chips({ R: { name: 'Right' }, L: { name: 'Left' } }, 'throws', 'Throws'), chips({ R: { name: 'Right' }, L: { name: 'Left' } }, 'bats', 'Bats')),
-  ] : t === 'pitcher' ? [...part('pitcher', D.PITCHER_TYPES, D.P_STATS), h('div', {}, h('label.f', {}, `Your five pitches (${profile.pitcher.pitches.length} of ${D.REPERTOIRE_SIZE} chosen). Picking a new one replaces the oldest.`), h('div.pitchpick', {}, Object.entries(D.PITCHES).map(([id, p]) => { const has = profile.pitcher.pitches.includes(id); return h('button.card', { ...pressed(has), css: { '--c': p.color }, onclick: has ? null : set(() => { profile.pitcher.pitches = [...profile.pitcher.pitches.slice(1), id]; }) }, h('b', {}, p.name), h('small', {}, `${p.mph} mph. ${p.blurb}`)); })))]
-    : part('hitter', D.HITTER_TYPES, D.H_STATS);
+  ] : t === 'pitcher' ? [...part('pitcher', D.PITCHER_TYPES, D.P_STATS, T.PITCHER_TRAITS, T.PITCHER_PERKS), pickOne('Arm angle', D.SLOTS, profile.pitcher.slot, (id) => (profile.pitcher.slot = id), true), h('div', {}, h('label.f', {}, `Your five pitches (${profile.pitcher.pitches.length} of ${D.REPERTOIRE_SIZE} chosen). Picking a new one replaces the oldest.`), h('div.pitchpick', {}, Object.entries(D.PITCHES).map(([id, p]) => { const has = profile.pitcher.pitches.includes(id); return h('button.card', { ...pressed(has), css: { '--c': p.color }, onclick: has ? null : set(() => { profile.pitcher.pitches = [...profile.pitcher.pitches.slice(1), id]; }) }, h('b', {}, p.name), h('small', {}, `${p.mph} mph. ${p.blurb}`)); })))]
+    : t === 'dance' ? [h('p.dim', {}, 'Your home run celebration. Your teammates on base will join in.'), h('div.types', {}, Object.entries(D.CELEBRATIONS).map(([id, o]) => h('button.card', { ...pressed(L.dance === id), onclick: set(() => (L.dance = id)) }, h('b', {}, o.name))))]
+    : part('hitter', D.HITTER_TYPES, D.H_STATS, T.HITTER_TRAITS, T.HITTER_PERKS);
   ui.replaceChildren(h('main.locker', {}, h('header', {}, h('h2', {}, 'Locker room'), h('button.btn.go', { onclick: () => { if (lobby) { engine.clearCast(); engine.setMode('tour'); showLobby(); } else home(); } }, 'Done')),
-    h('div.tabs', { role: 'tablist' }, [['look', 'Look'], ['pitcher', 'Pitcher'], ['hitter', 'Hitter']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(t === id), onclick: () => locker(id) }, n))), h('div.scroll', {}, body)));
+    h('div.tabs', { role: 'tablist' }, [['look', 'Look'], ['pitcher', 'Pitcher'], ['hitter', 'Hitter'], ['dance', 'Celebration']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(t === id), onclick: () => locker(id) }, n))), h('div.scroll', {}, body)));
   if (same) ui.querySelector('.scroll').scrollTop = top;
 }
 let lan = null; fetch('/info').then((r) => r.json()).then((i) => { const a = i.lan.find((x) => x.startsWith('192.168.')) || i.lan[0]; if (a) lan = `http://${a}:${i.port}`; if (screen === 'lobby') showLobby(); }).catch(() => {});
@@ -138,13 +162,13 @@ function showLobby() {
     h('div.top', {}, m.solo ? h('h2', {}, 'Practice match') : h('div.share', {}, h('div.code', {}, m.code), h('div', {}, h('p', {}, local && lan ? 'Friends on your Wi-Fi can open this link:' : 'Send your friend this link:'), h('div.chips', {}, h('button.btn', { onclick: async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { toast(link); } } }, 'Copy invite link'), h('span.dim', { css: { 'user-select': 'text', 'align-self': 'center' } }, link)))), h('div.chips', {}, h('button.btn', { onclick: () => locker('look') }, 'Locker room'), h('button.btn', { onclick: leave }, 'Leave'))),
     h('div.duel', {}, who(m.players[1], 'Away, hits first'), h('div.vs2', {}, 'VS'), who(m.players[0], 'Home, pitches first')),
     h('div', { css: { display: 'grid', gap: '14px' } }, h('p.trait', {}, h('b', {}, `${D.MAPS[S.map].place}. `), D.MAPS[S.map].trait), h('p.dim', {}, h('b', {}, `${D.TEMPOS[S.tempo].name}: `), D.TEMPOS[S.tempo].blurb), h('div.maps', {}, Object.entries(D.MAPS).map(([id, x]) => h('button.map', { ...pressed(S.map === id), disabled: !host, css: { 'background-image': `url(/maps/${id}.jpg)` }, onclick: () => { sfx.pick(); send({ type: 'settings', map: id }); } }, h('span', {}, x.name)))),
-      h('div.rules', {}, h('div.set', {}, opt('Innings', D.INNINGS, 'innings', String), opt('Difficulty', Object.keys(D.TEMPOS), 'tempo', (v) => D.TEMPOS[v].name)), h('div.chips', {}, !host && h('span.dim', { css: { 'align-self': 'center' } }, 'The host picks the park.'), h('button.btn' + (me.ready ? '.on' : '.go'), { css: { 'font-size': '24px', padding: '14px 40px' }, onclick: () => { sfx.click(); send({ type: 'ready', ready: !me.ready }); } }, me.ready ? (full ? 'Ready. Waiting…' : 'Ready. Waiting for a player') : 'Ready up'))))));
+      h('div.rules', {}, h('div.set', {}, opt('Innings', D.INNINGS, 'innings', String), opt('Difficulty', Object.keys(D.TEMPOS), 'tempo', (v) => D.TEMPOS[v].name), opt('Brawls', [true, false], 'brawls', (v) => (v ? 'On' : 'Off'))), h('div.chips', {}, !host && h('span.dim', { css: { 'align-self': 'center' } }, 'The host picks the park.'), h('button.btn' + (me.ready ? '.on' : '.go'), { css: { 'font-size': '24px', padding: '14px 40px' }, onclick: () => { sfx.click(); send({ type: 'ready', ready: !me.ready }); } }, me.ready ? (full ? 'Ready. Waiting…' : 'Ready. Waiting for a player') : 'Ready up'))))));
 }
 function lineScore(s) { const n = Math.max(G.settings.innings, s.frames[0].length, s.frames[1].length); return h('table', {}, h('tr', {}, h('th', {}, ''), Array.from({ length: n }, (_, i) => h('th', {}, String(i + 1))), h('th', {}, 'R')), [1, 0].map((t) => h('tr', {}, h('td', {}, names()[t]), Array.from({ length: n }, (_, i) => h('td', {}, String(s.frames[t][i] ?? '–'))), h('td', {}, String(s.score[t]))))); }
 function showOver(m, won) {
   const s = m.state, a = s.stats[G.you], b = s.stats[1 - G.you], row = (n, k, u = '') => [h('b', {}, `${a[k]}${u}`), h('span.dim', {}, n), h('b', {}, `${b[k]}${u}`)];
   openModal(h('h2', { css: { 'font-size': '76px', color: won ? 'var(--gold)' : m.winner < 0 ? 'var(--cream)' : 'var(--red)' } }, m.winner < 0 ? 'Tie game' : won ? 'You win' : 'You lose'), m.why === 'forfeit' && h('p', {}, `${otherName()} left the match.`), lineScore(s),
-    h('div.vsstat', {}, h('span', {}, G.players[G.you].name), h('span', {}, ''), h('span', {}, otherName()), row('Hits', 'hits'), row('Home runs', 'hr'), row('Longest homer', 'far', ' ft'), row('Strikeouts thrown', 'k'), row('Hardest hit', 'topEv', ' mph'), row('Fastest pitch', 'topMph', ' mph')),
+    h('div.vsstat', {}, h('span', {}, G.players[G.you].name), h('span', {}, ''), h('span', {}, otherName()), row('Hits', 'hits'), row('Home runs', 'hr'), row('Longest homer', 'far', ' ft'), row('Strikeouts thrown', 'k'), row('Hardest hit', 'topEv', ' mph'), row('Fastest pitch', 'topMph', ' mph'), (a.ko || b.ko) && row('Fights won', 'ko')),
     h('div.acts', {}, h('button.btn.go', { id: 'again', disabled: m.why === 'forfeit', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Waiting for them…'; send({ type: 'rematch' }); } }, 'Rematch'), h('button.btn', { onclick: leave }, 'Main menu')));
 }
 
@@ -155,7 +179,7 @@ function buildHud() {
   const dots = (c, n) => h('span.' + c, {}, c.toUpperCase(), Array.from({ length: n }, () => h('i'))), ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 60 44'); svg.setAttribute('width', 62); svg.setAttribute('role', 'img');
   H.bases = [[46, 28], [30, 12], [14, 28]].map(([x, y]) => { const r = document.createElementNS(ns, 'rect'); for (const [k, v] of Object.entries({ x: x - 8, y: y - 8, width: 16, height: 16, transform: `rotate(45 ${x} ${y})` })) r.setAttribute(k, v); svg.append(r); return r; }); H.svg = svg;
   hud.replaceChildren(h('div.bug', {}, h('div', {}, T(1), T(0)), h('div.sit', {}, svg, (H.inn = h('div.inn'))), (H.cnt = h('div.cnt', {}, dots('b', 3), dots('s', 2), dots('o', 2)))),
-    (H.role = h('div.role')), h('div.tr', {}, (H.clock = h('b', { css: { font: '900 34px var(--disp)' } })), h('button.btn', { onclick: pause }, 'Menu')), (H.last = h('div.last', { hidden: true })), (H.ars = h('div.arsenal')), (H.pow = h('div.power')), (H.hint = h('div.hint'))); renderHud();
+    (H.role = h('div.role')), (H.traits = h('div.traits')), h('div.tr', {}, (H.clock = h('b', { css: { font: '900 34px var(--disp)' } })), h('button.btn', { onclick: pause }, 'Menu')), (H.last = h('div.last', { hidden: true })), (H.ars = h('div.arsenal')), (H.pow = h('div.power')), (H.hint = h('div.hint'))); renderHud();
 }
 function pause() { openModal(h('h2', {}, 'Match menu'), h('p.dim', {}, 'The match keeps going while this is open.'), lineScore(G.state), h('div.acts', {}, h('button.btn.go', { onclick: closeModal }, 'Back to the game'), h('button.btn', { onclick: help }, 'How to play'), settingsButtons(), h('button.btn', { onclick: leave }, 'Forfeit and leave'))); }
 function renderHud() {
@@ -163,13 +187,19 @@ function renderHud() {
   H.r0.textContent = s.score[0]; H.r1.textContent = s.score[1]; H.inn.replaceChildren(h('small', {}, s.top ? 'TOP' : 'BOT'), String(s.inning)); H.bases.forEach((r, i) => r.setAttribute('fill', s.bases[i] ? '#ffc44d' : '#2e2742')); H.svg.setAttribute('aria-label', 'Runners on: ' + (['first', 'second', 'third'].filter((_, i) => s.bases[i]).join(', ') || 'none'));
   [['b', s.balls], ['s', s.strikes], ['o', s.outs]].forEach(([c, n]) => H.cnt.querySelectorAll(`.${c} i`).forEach((e, i) => e.classList.toggle('on', i < n)));
   const wait = G.phase === 'await'; H.role.replaceChildren(h('b', {}, P ? 'You are pitching' : 'You are hitting'), h('span', {}, wait ? (P ? `to ${otherName()}` : `${otherName()} is choosing a pitch`) : ''));
-  const live = G.phase === 'result' && G.res?.kind === 'play'; H.pow.hidden = live; H.ars.hidden = !P || live; if (P) H.ars.replaceChildren(...prof.pitcher.pitches.map((id, i) => h('button', { css: { '--c': D.PITCHES[id].color }, ...pressed(G.pick === i), onclick: () => pickPitch(i) }, h('kbd', {}, String(i + 1)), D.PITCHES[id].name, h('em', {}, `${D.PITCHES[id].mph}`))), h('p', {}, D.PITCHES[prof.pitcher.pitches[G.pick]].blurb), h('p', {}, `Arm: ${Math.round(s.stamina[me])}%`, h('div.meter', {}, h('i', { css: { width: s.stamina[me] + '%', background: s.stamina[me] < 35 ? 'var(--red)' : 'var(--green)' } }))));
+  const live = G.phase === 'result' && G.res?.kind === 'play'; H.pow.hidden = live || ['charge', 'brawl'].includes(G.phase); H.ars.hidden = !P || H.pow.hidden; H.role.hidden = G.phase === 'brawl'; renderTraits(); if (P) H.ars.replaceChildren(...prof.pitcher.pitches.map((id, i) => h('button', { css: { '--c': D.PITCHES[id].color }, ...pressed(G.pick === i), onclick: () => pickPitch(i) }, h('kbd', {}, String(i + 1)), D.PITCHES[id].name, h('em', {}, `${D.PITCHES[id].mph}`))), h('p', {}, s.streak >= 2 && prof.pitcher.pitches[G.pick] === s.last ? `They have seen ${s.streak} of these in a row.` : D.PITCHES[prof.pitcher.pitches[G.pick]].blurb), h('p', {}, `Arm: ${Math.round(s.stamina[me])}%`, h('div.meter', {}, h('i', { css: { width: s.stamina[me] + '%', background: s.stamina[me] < 35 ? 'var(--red)' : 'var(--green)' } }))));
   const sig = (P ? D.PITCHER_TYPES[prof.pitcher.type] : D.HITTER_TYPES[prof.hitter.type]).sig, e = Math.round(s.energy[me]), full = e >= 100; H.pow.className = 'power' + (full ? ' full' : '');
   H.pow.replaceChildren(h('div.h', {}, h('b', {}, sig.name), h('span', {}, s.armed[me] ? 'Armed' : full ? 'Ready' : `${e}%`)), h('div.meter', {}, h('i', { css: { width: e + '%' } })), h('small', {}, sig.blurb), ...(full && !s.armed[me] ? [h('button.btn.on', { onclick: arm }, 'Press Q to arm')] : []));
-  H.hint.textContent = P ? (wait ? 'Aim, hold the left button, release on the gold arc' : '') : D.TEMPOS[G.settings.tempo].guide ? 'Cover the dashed circle. Click when the closing ring reaches it.' : 'Left click swings. Right click swings harder.'; H.hint.hidden = !H.hint.textContent || (!wait && !(!P && G.phase === 'flight'));
+  H.hint.textContent = G.phase === 'result' && G.res?.play?.result === 'HR' ? (P ? '' : 'Press Space to skip the show') : P ? (wait ? (G.power == null ? 'Aim, hold the left button, let go in the gold arc' : 'Click when the marker crosses the green zone') : '') : D.TEMPOS[G.settings.tempo].guide ? 'Cover the dashed circle. Click when the closing ring reaches it.' : 'Left click swings. Right click swings harder.'; H.hint.hidden = !H.hint.textContent || (!wait && G.res?.play?.result !== 'HR' && !(!P && G.phase === 'flight'));
   const pt = G.pitch?.pitch; H.last.hidden = !(pt && G.res); if (pt) { H.last.style.setProperty('--c', D.PITCHES[pt.type].color); H.last.replaceChildren(h('b', {}, `${Math.round(pt.mph)} mph`), D.PITCHES[pt.type].name); }
 }
-const pickPitch = (i) => { if (G && pitching() && i < 5 && G.phase === 'await') { G.pick = i; sfx.pick(); renderHud(); } };
+// strengths that are switched on right now; ones that depend on location stay hidden until the pitch
+function renderTraits() {
+  if (!H.traits || !G) return; const s = G.state, P = pitching(), me = G.players[G.you], wait = G.phase === 'await', side = G.players[1 - s.pitcher].look.bats === 'L' ? 1 : -1; let on = [];
+  if (wait || G.phase === 'flight') { const c = T.situation(s, G.players, G.settings.innings); on = P ? T.pitcherMods(D.PITCHER_TYPES[me.pitcher.type], me.pitcher.perk, { ...c, type: me.pitcher.pitches[G.pick], aimX: G.aim[0], aimY: G.aim[1], aimIn: G.aim[0] * side }).on : T.hitterMods(D.HITTER_TYPES[me.hitter.type], me.hitter.perk, c, { sure: true }).on; if (s.dazed[G.you]) on.push('Dazed'); }
+  const key = on.join(); if (H.traits.dataset.k === key) return; H.traits.dataset.k = key; H.traits.replaceChildren(...on.map((n) => h('span' + (n === 'Dazed' ? '.bad' : ''), {}, n)));
+}
+const pickPitch = (i) => { if (G && pitching() && i < 5 && G.phase === 'await' && G.power == null) { G.pick = i; sfx.pick(); renderHud(); } };
 const arm = () => { if (G && G.phase === 'await' && G.state.energy[G.you] >= 100) send({ type: 'arm' }); };
 
 // ---------- controls ----------
@@ -179,18 +209,25 @@ addEventListener('contextmenu', (e) => { if (screen === 'game') e.preventDefault
 addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
 const RATE = 1 / 1.0;
 const canAct = () => G && modal.hidden;
-function startCharge(now) { if (canAct() && G.phase === 'await' && pitching() && G.charge == null) G.charge = now; }
-function release(now) { if (!G || G.charge == null) return; const c = clamp((now - G.charge) * RATE, 0, 1); G.charge = null; if (c < 0.12) return; send({ type: 'pitch', pitch: G.players[G.you].pitcher.pitches[G.pick], x: G.aim[0], y: G.aim[1], charge: c }); G.phase = 'sent'; }
+function startCharge(now) { if (canAct() && G.phase === 'await' && pitching() && G.charge == null) { if (G.power != null) return lock(now); G.charge = now; } }
+// after the power meter, a marker sweeps across the release bar
+const mySweet = () => sweetSpot(D.statsFor(D.PITCHER_TYPES, G.players[G.you].pitcher, G.players[G.you].look.build), D.TEMPOS[G.settings.tempo]);
+const marker = (now) => { const u = (now - G.sweep) / D.TEMPOS[G.settings.tempo].sweep; return u < 1 ? -1 + 2 * u : 3 - 2 * u; };
+function lock(now) { if (!G || G.power == null || G.phase !== 'await') return; const acc = clamp(marker(now), -1, 1), good = Math.abs(acc) <= mySweet(); sfx.lock(good); send({ type: 'pitch', pitch: G.players[G.you].pitcher.pitches[G.pick], x: G.aim[0], y: G.aim[1], charge: G.power, acc }); G.power = null; G.phase = 'sent'; G.locked = { acc, good, at: now }; renderHud(); }
+function release(now) { if (!G || G.charge == null) return; const c = clamp((now - G.charge) * RATE, 0, 1); G.charge = null; if (c < 0.12 || G.phase !== 'await') return; G.power = c; G.sweep = now + 0.12; renderHud(); }
 function swing(now, power) { if (!canAct() || G.phase !== 'flight' || pitching() || G.swung) return; const t = now - engine.p.t0; if (t < 0 || t > G.pitch.pitch.T + 0.12) return; G.swung = true; send({ type: 'swing', id: G.pitch.id, t, x: G.aim[0], y: G.aim[1], power }); engine.doSwing(t, G.aim[0], G.aim[1], power); }
-view.addEventListener('pointerdown', (e) => { mouse[0] = e.clientX; mouse[1] = e.clientY; if (!G) return; updateAim(); const n = stamp(e); if (pitching()) { if (e.button === 0) startCharge(n); } else swing(n, e.button === 2 || e.shiftKey); });
+view.addEventListener('pointerdown', (e) => { mouse[0] = e.clientX; mouse[1] = e.clientY; if (!G) return; if (G.phase === 'brawl') return punch(e.button === 2 ? 'hook' : 'jab'); if (G.power == null) updateAim(); const n = stamp(e); if (pitching()) { if (e.button === 0) startCharge(n); } else swing(n, e.button === 2 || e.shiftKey); });
 addEventListener('pointerup', (e) => { if (e.button === 0) release(stamp(e)); });
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && G && G.phase !== 'over') return modal.hidden ? pause() : closeModal(); if (e.target.matches?.('input') || !canAct() || e.repeat) return;
+  const key = e.key.toLowerCase(); if (G.phase === 'charge' && key === 'f' && H.ask) return H.ask.querySelector('button').click();
+  if (G.phase === 'brawl') { if (e.code === 'Space') { e.preventDefault(); G.block = true; punch('block'); } else if (key === 'j') punch('jab'); else if (key === 'k') punch('hook'); return; }
+  if (e.code === 'Space' && G.phase === 'result' && !pitching() && G.res?.play?.result === 'HR') { e.preventDefault(); return send({ type: 'skip' }); }
   if (/^[1-5]$/.test(e.key)) pickPitch(+e.key - 1); else if (e.key.toLowerCase() === 'q') arm(); else if (e.code === 'Space') { e.preventDefault(); if (pitching()) startCharge(stamp(e)); else swing(stamp(e), e.shiftKey); }
 });
-addEventListener('keyup', (e) => { if (e.code === 'Space') release(stamp(e)); });
-addEventListener('blur', () => { if (G) G.charge = null; });
-function updateAim() { if (!G || !['await', 'flight'].includes(G.phase) || G.swung) return; const [x, y] = engine.toPlate(...mouse); if (Number.isFinite(x)) G.aim = [clamp(x, -0.65, 0.65), clamp(y, 0.2, 1.65)]; }
+addEventListener('keyup', (e) => { if (e.code === 'Space') { if (G?.phase === 'brawl') { G.block = false; punch('drop'); } else release(stamp(e)); } });
+addEventListener('blur', () => { if (G) { G.charge = null; if (G.block) { G.block = false; punch('drop'); } } });
+function updateAim() { if (!G || !['await', 'flight'].includes(G.phase) || G.swung || G.power != null) return; const lim = pitching() ? 0.95 : 0.65, [x, y] = engine.toPlate(...mouse); if (Number.isFinite(x)) G.aim = [clamp(x, -lim, lim), clamp(y, 0.2, 1.65)]; }
 
 // ---------- overlay: zone, reticles, marks ----------
 const cx = over.getContext('2d');
@@ -205,21 +242,31 @@ function drawOver(now) {
     const c = D.PITCHES[prof.pitcher.pitches[G.pick]].color, r = 30; cx.lineWidth = 3; cx.strokeStyle = c; cx.beginPath(); cx.arc(ax, ay, unit * 0.037, 0, 7); cx.stroke();
     const ch = G.charge == null ? 0 : clamp((now - G.charge) * RATE, 0, 1), A = -Math.PI / 2; cx.lineWidth = 8; cx.strokeStyle = 'rgba(20,17,31,.8)'; cx.beginPath(); cx.arc(ax, ay, r, 0, 7); cx.stroke();
     cx.strokeStyle = '#ffc44d'; cx.beginPath(); cx.arc(ax, ay, r, A + 6.283 * 0.8, A + 6.283 * 0.9); cx.stroke(); if (ch) { cx.lineWidth = 4; cx.strokeStyle = Math.abs(ch - 0.85) < 0.05 ? '#fff' : ch > 0.9 ? '#ff5436' : '#6fe08c'; cx.beginPath(); cx.arc(ax, ay, r, A, A + 6.283 * ch); cx.stroke(); }
+    const pp = prof.pitcher, st = D.statsFor(D.PITCHER_TYPES, pp, prof.look.build), bk = breakOf(pp.pitches[G.pick], st, D.MAPS[G.settings.map], D.TEMPOS[G.settings.tempo], pp.slot, prof.look.throws); cx.fillStyle = c; // which way it will move
+    for (let i = 1; i <= 7; i++) { const q = i / 8, [a, b] = S(G.aim[0] - bk[0] * q ** 1.6, G.aim[1] - bk[1] * q ** 1.6 + 0.0); cx.globalAlpha = 0.9 - q * 0.75; cx.beginPath(); cx.arc(a, b, 4.5 - q * 2.5, 0, 7); cx.fill(); } cx.globalAlpha = 1;
     if (ch >= 1) release(now);
+    if (G.power != null) { const m = marker(now); drawRelease(ax, ay, m, null); if (m <= -1 && now > G.sweep + 0.3) lock(now); }
   }
+  if (P && G.locked && now - G.locked.at < 0.9 && G.phase !== 'await') drawRelease(ax, ay, G.locked.acc, G.locked);
   if (!P && ['await', 'flight'].includes(G.phase)) {
-    const st = D.statsFor(D.HITTER_TYPES, prof.hitter), ez = D.TEMPOS[G.settings.tempo], r = swingRadius(st, false, ez) * unit, q = swingRadius(st, true, ez) * unit; cx.lineWidth = 3; cx.strokeStyle = G.swung ? '#ffc44d' : prof.look.glow; cx.beginPath(); cx.ellipse(ax, ay, r * 1.45, r, 0, 0, 7); cx.stroke(); cx.lineWidth = 1.5; cx.globalAlpha = 0.55; cx.beginPath(); cx.ellipse(ax, ay, q * 1.45, q, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ax, ay, 3, 0, 7); cx.fill();
+    const st = D.statsFor(D.HITTER_TYPES, prof.hitter, prof.look.build), ez = D.TEMPOS[G.settings.tempo], hm = T.hitterMods(D.HITTER_TYPES[prof.hitter.type], prof.hitter.perk, T.situation(G.state, G.players, G.settings.innings), { sure: true, sig: pk?.sigH }), grow = hm.reach * (pk?.sigH === 'slicer' ? 1.4 : 1) * (pk?.sigP === 'intimidator' ? 0.75 : 1), r = swingRadius(st, false, ez) * unit * grow, q = swingRadius(st, true, ez) * unit * grow; cx.lineWidth = 3; cx.strokeStyle = G.swung ? '#ffc44d' : prof.look.glow; cx.beginPath(); cx.ellipse(ax, ay, r * 1.45, r, 0, 0, 7); cx.stroke(); cx.lineWidth = 1.5; cx.globalAlpha = 0.55; cx.beginPath(); cx.ellipse(ax, ay, q * 1.45, q, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ax, ay, 3, 0, 7); cx.fill();
     if (pk && pk.foresight && pt > 0 && G.phase === 'flight') { const [a, b] = S(...pk.pitch.target); cx.strokeStyle = '#ffc44d'; cx.lineWidth = 3; cx.setLineDash([6, 5]); cx.beginPath(); cx.arc(a, b, unit * 0.075, 0, 7); cx.stroke(); cx.setLineDash([]);
       const left = pk.pitch.T - SWING_LEAD - pt; if (ez.guide && !G.swung) { const now_ = Math.abs(left) < 0.09; cx.strokeStyle = now_ ? '#6fe08c' : '#ffc44d'; cx.lineWidth = now_ ? 7 : 4; cx.beginPath(); cx.arc(a, b, unit * (0.075 + 0.36 * clamp(left / (pk.pitch.T * 0.8), 0, 1)), 0, 7); cx.stroke(); if (now_) { cx.font = '900 34px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = '#6fe08c'; cx.fillText('SWING', a, b + unit * 0.2); } } }
     if (pk && G.phase === 'flight' && pt / pk.pitch.T > pk.read) { cx.font = '900 26px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = D.PITCHES[pk.pitch.type].color; cx.fillText(D.PITCHES[pk.pitch.type].name.toUpperCase(), (x0 + x1) / 2, y0 - 22); }
   }
 }
 
+function drawRelease(x, y, m, done) {
+  const w = 120, s = mySweet() * w, Y = y + 62; cx.fillStyle = 'rgba(20,17,31,.88)'; cx.fillRect(x - w - 6, Y - 12, w * 2 + 12, 24); cx.fillStyle = '#ff5436'; cx.fillRect(x - w, Y - 6, w * 2, 12); cx.fillStyle = '#ffc44d'; cx.fillRect(x - s * 2.4, Y - 6, s * 4.8, 12); cx.fillStyle = '#6fe08c'; cx.fillRect(x - s, Y - 6, s * 2, 12);
+  cx.fillStyle = '#fff'; cx.fillRect(x + clamp(m, -1, 1) * w - 3, Y - 16, 6, 32); cx.font = '900 18px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = done ? (done.good ? '#6fe08c' : '#ffc44d') : '#f6ecd8'; cx.fillText(done ? (done.good ? 'PERFECT RELEASE' : done.acc < 0 ? 'EARLY, IT WILL SAIL' : 'LATE, IT WILL DIVE') : 'RELEASE', x, Y + 34);
+}
+
 // ---------- loop ----------
 let lastT = performance.now();
 function frame(n) {
   requestAnimationFrame(frame); const dt = (n - lastT) / 1000; lastT = n; engine.frame(dt); updateAim(); drawOver(performance.now() / 1000);
-  if (G && !hud.hidden) { const left = Math.ceil((G.deadline - performance.now()) / 1000); H.clock.textContent = G.phase === 'await' && left <= 10 && left >= 0 ? `:${String(left).padStart(2, '0')}` : ''; }
+  if (G && !hud.hidden) { if (G.phase === 'await' && pitching()) renderTraits(); if (H.bell && G.bell) H.bell.textContent = String(Math.max(0, Math.ceil((G.bell - performance.now()) / 1000)));
+    const left = Math.ceil((G.deadline - performance.now()) / 1000); H.clock.textContent = G.phase === 'await' && left <= 10 && left >= 0 ? `:${String(left).padStart(2, '0')}` : ''; }
 }
 // Taking a pitch is decided on a timer, so it still works if the tab is in the background.
 setInterval(() => { if (G && G.phase === 'flight' && !pitching() && !G.swung && G.pitch && engine.pitchT() > G.pitch.pitch.T + 0.13) { G.swung = true; send({ type: 'take', id: G.pitch.id }); } }, 30);

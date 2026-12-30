@@ -25,7 +25,7 @@ function clip(keys, { loop = 0 } = {}) { // keys: [time, partial pose]; anything
 
 // ---- pitching: 0 is the instant the ball leaves the hand ----
 const SET = { pel: [0, 0.93, 0], hip: -1.0, yaw: -1.05, lean: 0.06, hR: [0.06, 1.2, 0.26], hL: [0.13, 1.22, 0.29], fR: [-0.02, 0.065, -0.05], fL: [0.03, 0.065, 0.2], tR: -1.35, tL: -1.0, head: 0.1, eR: 0.3, eL: 0.3 };
-export const throwAt = clip([
+const throwClip = clip([
   [-WINDUP, SET],
   [-0.92, { pel: [-0.01, 0.92, -0.02], hip: -1.15, yaw: -1.2, hR: [0.03, 1.3, 0.25], hL: [0.1, 1.32, 0.28], fL: [0.03, 0.2, 0.2], pL: 0.3 }],
   [-0.68, { pel: [0, 0.945, -0.03], hip: -1.5, yaw: -1.55, lean: 0.12, hR: [0.02, 1.36, 0.22], hL: [0.09, 1.38, 0.25], fL: [0.1, 0.62, 0.2], pL: 0.45, tL: -1.2, head: 0.05 }],
@@ -40,6 +40,13 @@ export const throwAt = clip([
   [0.52, { pel: [-0.08, 0.8, 1.1], hip: 0.2, yaw: 0.35, lean: 0.62, side: 0, hR: [-0.12, 0.8, 1.5], hL: [0.3, 1.0, 1.4], fR: [-0.36, 0.09, 1.2], pR: 0.1, tR: -0.2 }],
   [0.85, { pel: [-0.12, 0.82, 1.14], hip: 0, yaw: 0, lean: 0.45, hR: [-0.38, 0.82, 1.5], hL: [0.14, 0.92, 1.56], fR: [-0.38, 0.065, 1.16], pR: 0 }],
 ]);
+
+// Arm angles bend the same delivery: [hand x, hand y, body tilt, forward bend, hip drop] at release
+const SLOT_FX = { over: [0.147, 0.147, 0.14, 0, 0], three: null, side: [-0.392, -0.54, -0.42, 0.12, -0.05], under: [-0.294, -1.177, -0.8, 0.5, -0.16] };
+export function throwAt(t, slot) {
+  const p = throwClip(t), f = SLOT_FX[slot]; if (!f) return p; const q = Float32Array.from(p), d = t + 0.01, w = Math.exp(-((d / (d < 0 ? 0.13 : 0.07)) ** 2)), b = Math.exp(-((d / (d < 0 ? 0.3 : 0.2)) ** 2));
+  q[AT.hR] += f[0] * w; q[AT.hR + 1] += f[1] * w; q[AT.side] += f[2] * b; q[AT.lean] += f[3] * b; q[AT.pel + 1] += f[4] * b; if (slot !== 'over') q[AT.eR] += (0.4 - q[AT.eR]) * w; return q;
+}
 
 // ---- hitting ----
 const STANCE = { pel: [-0.05, 0.86, -0.03], hip: -0.1, yaw: -0.22, lean: 0.22, hR: [-0.26, 1.36, 0.24], hL: [-0.26, 1.36, 0.24], fR: [-0.35, 0.065, -0.02], fL: [0.31, 0.065, 0.02], tR: 0.05, tL: 0.4, head: 1.2, nod: 0.05, bat: [-0.22, 0.92, -0.26], eR: 0.8, eL: 0.35 };
@@ -93,3 +100,35 @@ export const P = {
 };
 export const pumpAt = clip([[0, { hR: [-0.27, 0.9, 0.1] }], [0.18, { hR: [-0.32, 1.62, 0.28], hL: [0.24, 1.15, 0.25], lean: -0.05, eR: 0.6 }], [0.38, { pel: [0, 0.86, 0], hR: [-0.26, 1.08, 0.34], lean: 0.22, yaw: 0.25 }], [0.6, { hR: [-0.28, 1.2, 0.3], yaw: 0.15 }], [1.3, { hR: [-0.27, 0.9, 0.1], hL: [0.25, 0.9, 0.1], pel: [0, 0.93, 0], lean: 0.05, yaw: 0 }]]);
 export const punchAt = clip([[0, { ...{ pel: [0, 0.8, -0.05], lean: 0.4, hR: [-0.2, 0.75, 0.26], hL: [0.18, 0.75, 0.26] } }], [0.25, { pel: [0, 0.93, 0], lean: 0.05, yaw: -0.4, hR: [-0.35, 1.5, 0.05], eR: 0.9 }], [0.4, { yaw: 0.2, hR: [-0.22, 1.45, 0.55] }], [0.62, { yaw: -0.15, hR: [-0.3, 1.25, 0.25] }], [1.1, { hR: [-0.25, 0.85, 0.1], hL: [0.25, 0.85, 0.1], yaw: 0 }]]);
+
+// ---- brawling ----
+const GUARD = { pel: [0, 0.88, 0], hip: -0.5, yaw: -0.5, lean: 0.18, hR: [-0.1, 1.4, 0.3], hL: [0.1, 1.45, 0.42], fR: [-0.17, 0.065, -0.2], fL: [0.13, 0.065, 0.2], tR: -0.7, tL: -0.1, eR: 0.25, eL: 0.25, head: 0, nod: 0.12, side: 0 };
+export const F = {
+  guard: pose(GUARD), block: pose({ ...GUARD, pel: [0, 0.82, -0.06], lean: 0.36, hR: [-0.08, 1.53, 0.3], hL: [0.09, 1.55, 0.32], nod: 0.35, eR: 0, eL: 0 }),
+  ko: pose({ pel: [0, 0.95, 0], lean: -0.05, hR: [-0.6, 1.5, -0.02], hL: [0.62, 1.38, -0.02], fR: [-0.28, 0.08, 0.02], fL: [0.25, 0.08, 0.0], pR: -0.5, pL: -0.5, nod: -0.2, eR: 0.7, eL: 0.7 }),
+};
+export const jabAt = clip([[0, GUARD], [0.07, { hL: [0.14, 1.42, 0.34], yaw: -0.35 }], [0.17, { pel: [0, 0.87, 0.14], yaw: -1.0, hip: -0.7, hL: [0.0, 1.52, 0.83], lean: 0.24 }], [0.24, { hL: [0.01, 1.51, 0.76] }], [0.4, GUARD]]);
+export const hookAt = clip([[0, GUARD], [0.34, { pel: [-0.05, 0.84, -0.12], yaw: -1.35, hip: -0.9, hR: [-0.5, 1.2, -0.28], hL: [0.18, 1.42, 0.38], lean: 0.1, eR: 0.9, side: 0.15 }], [0.44, { yaw: -0.5, hip: 0, hR: [-0.5, 1.45, 0.25], pel: [0, 0.86, 0.1] }], [0.52, { pel: [0.03, 0.88, 0.2], yaw: 0.75, hip: 0.5, hR: [0.02, 1.55, 0.86], lean: 0.26, pR: 0.7, eR: 0.9 }], [0.64, { yaw: 1.1, hR: [0.42, 1.38, 0.5] }], [0.98, GUARD]]);
+export const hurtAt = clip([[0, GUARD], [0.07, { pel: [0, 0.89, -0.12], lean: -0.3, nod: -0.55, hR: [-0.32, 1.25, 0.25], hL: [0.34, 1.3, 0.3], yaw: -0.1 }], [0.2, { lean: -0.22, nod: -0.3 }], [0.5, GUARD]]);
+export const dizzyAt = (t) => { const a = Math.sin(t * 9), p = pose({ ...GUARD, pel: [a * 0.06, 0.86, 0], lean: 0.1 + a * 0.1, side: a * 0.16, hR: [-0.45, 1.15 + a * 0.12, 0.2], hL: [0.45, 1.15 - a * 0.12, 0.2], nod: a * 0.25, head: Math.cos(t * 9) * 0.3 }); return p; };
+export const beanedAt = clip([[0, STANCE], [0.08, { pel: [-0.05, 0.84, -0.1], lean: 0.42, yaw: 0.5, side: 0.2, hR: [-0.1, 1.2, 0.26], hL: [-0.1, 1.2, 0.26], nod: 0.4 }], [0.45, { pel: [-0.12, 0.8, -0.14], lean: 0.5, fR: [-0.4, 0.065, -0.12] }], [1.1, { pel: [-0.05, 0.92, 0], lean: 0.1, yaw: 0.9, hip: 0.8, side: 0, hR: [-0.05, 0.98, 0.3], hL: [-0.05, 0.98, 0.3], bat: [0.2, -0.9, 0.4], nod: 0, fR: [-0.18, 0.065, -0.05], fL: [0.2, 0.065, 0.05] }]]);
+
+// ---- home run dances ----
+// Each returns a pose plus: x/z (metres from the spot), ry (turn), y (height), tip (whole-body lean), fx (sparks).
+const S2 = Math.sin, TAU = 6.2832, tri = (x) => Math.abs(((x % 1) + 1) % 1 * 2 - 1) * 2 - 1, step = (x) => { const f = x - Math.floor(x), k = Math.min(1, f * 5); return Math.floor(x) + k * k * (3 - 2 * k); };
+const FLEX = [{ hR: [-0.42, 1.72, 0.05], hL: [0.42, 1.72, 0.05], eR: 1, eL: 1, lean: -0.08 }, { hR: [-0.14, 1.12, 0.3], hL: [0.14, 1.16, 0.32], eR: 0.9, eL: 0.9, lean: 0.25, pel: [0, 0.88, 0] }, { hR: [-0.42, 1.72, 0.05], hL: [0.66, 1.62, 0.12], eR: 1, eL: 0.4, yaw: -0.4, fL: [0.42, 0.065, 0.1], pel: [-0.1, 0.86, 0] }, { hR: [-0.2, 1.0, 0.02], hL: [0.2, 1.0, 0.02], eR: 1, eL: 1, yaw: 0.5, nod: -0.2 }].map((o) => pose(o));
+const ROBOT = [{ hR: [-0.27, 1.22, 0.34], hL: [0.27, 0.86, 0.05] }, { hR: [-0.27, 1.22, 0.34], hL: [0.27, 1.22, 0.34], yaw: 0.5 }, { hR: [-0.5, 1.72, 0.02], hL: [0.5, 1.12, 0.02], eR: 1, eL: 1, yaw: -0.4 }, { hR: [-0.5, 1.12, 0.02], hL: [0.5, 1.72, 0.02], eR: 1, eL: 1, side: 0.2 }, { hR: [-0.27, 0.86, 0.05], hL: [0.27, 1.22, 0.34], lean: 0.6, yaw: 0.3 }].map((o) => pose(o));
+const DANCE = {
+  moonwalk(t) { const u = t * 1.5, a = (u % 1), s = Math.floor(u) % 2, c = (t % 4) / 4, z = -1.3 * (c < 0.8 ? c / 0.8 : 1 - (c - 0.8) / 0.2), e = a * a * (3 - 2 * a), slide = 0.2 - 0.42 * e, plant = -0.22 + 0.42 * e, R = s ? slide : plant, L = s ? plant : slide;
+    return { p: pose({ pel: [0, 0.9, 0], lean: 0.16, fR: [-0.09, 0.065 + (s ? 0 : 0.05), R], fL: [0.09, 0.065 + (s ? 0.05 : 0), L], pR: s ? 0 : 0.6, pL: s ? 0.6 : 0, hR: [-0.24, 1.0, 0.16 + 0.22 * S2(u * 3.14)], hL: [0.2, 1.72, 0.14], eL: 0.9, nod: 0.35 }), z, ry: 1.1 }; },
+  robot(t) { const u = t * 2.1, i = Math.floor(u), k = Math.min(1, (u - i) * 4.5), a = ROBOT[(i * 3) % 5], b = ROBOT[((i + 1) * 3) % 5], p = mix(a, b, k); p[AT.head] = [0.6, -0.6, 0, 0.4][i % 4]; return { p, ry: 0.5 * step(u / 2) }; },
+  worm(t) { if (t < 0.6) { const k = t / 0.6; return { p: mix(P.stand, P.arms, k), tip: 0 }; } const w = t * 6.5, k = Math.min(1, (t - 0.6) / 0.35), a = S2(w), b = S2(w - 1.5), c = S2(w - 3); return { p: pose({ pel: [0, 0.95, -0.1 * b], lean: -0.28 - 0.32 * a, hip: 0, hR: [-0.34, 1.22, 0.24 + 0.06 * a], hL: [0.34, 1.22, 0.24 + 0.06 * a], eR: 0.9, eL: 0.9, fR: [-0.1, 0.12, 0.02 - 0.2 * Math.max(0, c)], fL: [0.1, 0.12, 0.02 - 0.2 * Math.max(0, c)], pR: 1.2, pL: 1.2, nod: -0.35 }), tip: 1.5 * k, y: 0.22 * k + 0.05 * Math.max(0, b), z: Math.min(1.6, (t - 0.6) * 0.4) - 1.2 * k }; },
+  guitar(t) { const w = t * 12, b = S2(t * 6), kick = t % 3 > 2.4 ? S2(((t % 3) - 2.4) / 0.6 * 3.14) : 0; return { p: pose({ pel: [0, 0.84 + 0.02 * b, 0], lean: -0.14 + 0.12 * b, side: 0.12, hL: [0.5, 1.34, 0.3], hR: [-0.02, 1.02 + 0.1 * S2(w), 0.3], eR: 0.7, eL: 0.2, fR: [-0.36, 0.065, -0.05], fL: [0.36 + kick * 0.05, 0.065 + kick * 0.65, 0.05 + kick * 0.6], nod: 0.3 * b, head: 0.2 }), ry: 0.4 * S2(t * 1.3), y: kick * 0.12 }; },
+  floss(t) { const u = t * 2.6, a = S2(u * 3.14), side = Math.cos(u * 1.57) > 0 ? 1 : -1; return { p: pose({ pel: [-0.11 * a, 0.89, 0], hip: 0, side: -0.12 * a, hR: [-0.18 + 0.36 * a, 0.98, side > 0 ? 0.3 : -0.26], hL: [0.18 + 0.36 * a, 0.98, side > 0 ? -0.26 : 0.3], eR: 0.1, eL: 0.1, fR: [-0.2, 0.065, 0], fL: [0.2, 0.065, 0] }) }; },
+  chicken(t) { const m = Math.floor((t % 4.4) / 1.1), q = Math.abs(S2(t * 11)); return { p: pose([{ hR: [-0.3, 1.62, 0.26 + 0.1 * q], hL: [0.3, 1.62, 0.26 + 0.1 * q], eR: 0.6, eL: 0.6 }, { hR: [-0.17, 1.3, 0.14], hL: [0.17, 1.3, 0.14], eR: 0.2 + 1.5 * q, eL: 0.2 + 1.5 * q, side: 0.1 * S2(t * 5) }, { pel: [0.08 * S2(t * 11), 0.72 - 0.08 * S2(t * 5), -0.08], lean: 0.42, hip: 0.35 * S2(t * 11), hR: [-0.17, 1.12, 0.3], hL: [0.17, 1.12, 0.3], eR: 1, eL: 1, fR: [-0.2, 0.065, 0], fL: [0.2, 0.065, 0] }, { hR: [-0.03 - 0.16 * q, 1.42, 0.42], hL: [0.03 + 0.16 * q, 1.42, 0.42], eR: 0.6, eL: 0.6 }][m]) }; },
+  disco(t) { const u = t * 1.9, k = 0.5 + 0.5 * Math.tanh(3 * S2(u * 3.14)), b = Math.abs(S2(u * 3.14)); return { p: pose({ pel: [0.09 * (1 - 2 * k), 0.88 - 0.03 * b, 0], hip: 0.2 * (1 - 2 * k), yaw: 0.35 * (1 - 2 * k), side: 0.12 * (1 - 2 * k), hR: [0.34 - 0.85 * k, 0.88 + 1.05 * k, 0.28 - 0.1 * k], hL: [0.21, 0.98, 0.02], eL: 0.9, eR: 0.5, fR: [-0.26, 0.065, 0], fL: [0.28, 0.065 + 0.03 * k, 0.04], nod: -0.3 * k }), ry: t % 5 > 4.3 ? ((t % 5) - 4.3) / 0.7 * TAU : 0 }; },
+  rocket(t) { const c = t % 5.2; if (c < 1.3) return { p: pose({ pel: [0.012 * S2(t * 60), 0.62, -0.1], lean: 0.35, hR: [-0.14, 0.95, 0.24], hL: [0.14, 0.95, 0.24], fR: [-0.13, 0.065, 0], fL: [0.13, 0.065, 0], nod: -0.4 }), fx: 0.5 }; const k = c - 1.3; if (k < 2.2) return { p: pose({ hR: [-0.05, 2.1, 0.05], hL: [0.05, 2.1, 0.05], fR: [-0.06, 0.02, 0], fL: [0.06, 0.02, 0], pR: 1.1, pL: 1.1, nod: -0.5 }), y: 5.2 * k - 2.364 * k * k, ry: k / 2.2 * TAU * 2, fx: k < 1.1 ? 2 : 0 }; return { p: mix(P.crouch, P.arms, Math.min(1, (k - 2.2) * 3)) }; },
+  flex(t) { const u = t / 0.95, i = Math.floor(u), k = Math.min(1, (u - i) * 4), p = mix(FLEX[i % 4], FLEX[(i + 1) % 4], k * k * (3 - 2 * k)); p[AT.hR + 1] += 0.012 * S2(t * 26); p[AT.hL + 1] += 0.012 * S2(t * 26); return { p, ry: 0.3 * S2(t * 0.8) }; },
+  helicopter(t) { const w = Math.min(t, 1.2) / 1.2, a = t * 15, h = t > 1.4 ? 0.45 + 0.15 * S2(t * 2.4) : 0, k = Math.min(1, Math.max(0, (t - 1.4) * 1.5)); return { p: pose({ hR: [-0.1 + 0.42 * Math.cos(a) * w, 1.94, 0.42 * S2(a) * w], hL: [0.4, 1.1, 0.12], fR: [-0.12, 0.065 + 0.12 * k, 0.05 * S2(t * 14)], fL: [0.14, 0.065 + 0.25 * k, -0.12 * k], pR: 0.8 * k, pL: 0.9 * k, nod: -0.35, eR: 0.3 }), y: h * k, ry: k * t * 5, fx: k ? 0.4 : 0 }; },
+};
+export const danceAt = (id, t) => ({ x: 0, y: 0, z: 0, ry: 0, tip: 0, fx: 0, ...(DANCE[id] || DANCE.flex)(Math.max(0, t)) });

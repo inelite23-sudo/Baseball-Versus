@@ -1,6 +1,7 @@
 // An athlete: one smooth skinned body, a sculpted head, hands, shoes and gear, posed by solving arms and legs.
 import * as THREE from 'three';
 import { bodyGeo, headGeo, fistGeo, shoeGeo, gloveGeo, REST, BONES, UPPER, FORE, THIGH, SHIN, HAND } from './body.js';
+import { BUILDS } from '/shared/data.js';
 import { AT, SIZE, P, mix } from './motion.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), std = (o) => new THREE.MeshStandardMaterial(o);
@@ -17,7 +18,8 @@ const SKIN = `if(kind==0){float q=nn(R*55.)*.5+nn(R*160.)*.5;col=skin*(.9+.16*q)
 
 function paint(mat, U, decl, code) {
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest;varying vec3 vR;varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=rest;vRN=normal;');
+    Object.assign(s.uniforms, U); if (U.girth) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 girth;').replace('#include <begin_vertex>', `#include <begin_vertex>
+{float ax=abs(rest.x);float arm=smoothstep(.2,.3,ax);float tor=(1.-arm)*smoothstep(.86,1.,rest.y)*(1.-smoothstep(1.44,1.54,rest.y));float limb=(1.-tor)*(1.-smoothstep(1.46,1.53,rest.y)*(1.-arm))*smoothstep(.1,.3,rest.y);transformed+=normal*(girth.x*tor+girth.y*limb);transformed.z+=girth.z*tor*smoothstep(.2,.9,normal.z)*(1.-smoothstep(1.0,1.36,rest.y));}`); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest;varying vec3 vR;varying vec3 vRN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=rest;vRN=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vR;varying vec3 vRN;uniform vec3 skin,glow;uniform int kind;uniform float tm;${decl}\n${NOISE}`)
       .replace('#include <color_fragment>', `vec3 R=vR,RN=normalize(vRN),col=vec3(1),glo=vec3(0);float rough=.8,metal=0.,ht=0.;${code}\ndiffuseColor.rgb=col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=rough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metal;')
@@ -66,10 +68,10 @@ function decoTexture(look) { // name and number for the back, wordmark number fo
 
 export class Figure {
   constructor(look, { mirror = false, bat = false, glove = false, scale = 1, fine = false, helmet = bat, gear = false } = {}) {
-    this.root = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.rig); this.root.scale.setScalar(scale); this.mirror = mirror; this.rig.scale.x = mirror ? -1 : 1; this.mats = []; this.own = [];
+    this.root = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.rig); const build = BUILDS[look.build] || BUILDS.balanced; scale *= build.height; this.scale = scale; this.root.scale.setScalar(scale); this.mirror = mirror; this.rig.scale.x = mirror ? -1 : 1; this.mats = []; this.own = [];
     const C = (h) => new THREE.Color(h), glow = C(look.glow), kind = KIND[look.body] ?? 0, seed = (look.number * 7 + 3) % 11, M = (m) => (this.mats.push(m), m); this.tm = { value: 0 };
     const U = { skin: { value: C(look.skin) }, glow: { value: glow }, kind: { value: kind }, tm: this.tm };
-    const cloth = { ...U, shirt: { value: C(look.primary) }, trim: { value: C(look.secondary) }, pant: { value: C(look.pants || look.secondary).lerp(C('#ffffff'), 0.1) }, deco: { value: decoTexture(look) }, flip: { value: mirror ? -1 : 1 }, gear: { value: gear ? 1 : 0 }, band: { value: seed % 2 } }; this.deco = cloth.deco.value;
+    const cloth = { ...U, shirt: { value: C(look.primary) }, trim: { value: C(look.secondary) }, pant: { value: C(look.pants || look.secondary).lerp(C('#ffffff'), 0.1) }, deco: { value: decoTexture(look) }, flip: { value: mirror ? -1 : 1 }, gear: { value: gear ? 1 : 0 }, band: { value: seed % 2 }, girth: { value: new THREE.Vector3(...build.girth) } }; this.deco = cloth.deco.value;
     const body = M(paint(std({}), cloth, 'uniform vec3 shirt,trim,pant;uniform sampler2D deco;uniform float flip,gear,band;', BODY));
     const face = { ...U, hair: { value: C(HAIR[seed % HAIR.length]) }, beard: { value: [0, 0.35, 0.9, 0.25, 0][seed % 5] } }, headM = M(paint(std({}), face, 'uniform vec3 hair;uniform float beard;', HEAD)), handM = M(paint(std({}), U, '', SKIN));
     const add = (g, m, p) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
@@ -102,32 +104,35 @@ export class Figure {
     this.glove = glove; if (bat) { const m = M({ ash: () => std({ color: '#c99757', roughness: 0.38 }), neon: () => new THREE.MeshBasicMaterial({ color: glow.clone().multiplyScalar(1.5) }), obsidian: () => std({ color: '#0f0d17', roughness: 0.1, metalness: 0.6 }), plasma: () => std({ color: '#2a2440', emissive: glow, emissiveIntensity: 0.8, roughness: 0.25 }) }[look.bat]()); this.bat = add(G.bat(), m, this.rig); this.batM = m; }
     this.seed = seed * 1.7; this.gaze = null; this.hy = this.hn = 0; this.cur = null; this.apply(P.stand);
   }
+  // bat: false leaves the hands empty. tip: lean the whole body over (falling, the worm).
+  hold(bat) { this.free = !bat; if (this.bat) this.bat.visible = bat; }
+  tip(rx = 0, y = 0, rz = 0) { this.rig.rotation.set(rx, 0, rz); this.rig.position.y = y; }
   // move toward a pose instead of snapping to it
   ease(p, t, dt, rate = 10) { this.cur = this.cur ? mix(this.cur, p, 1 - Math.exp(-rate * dt)) : Float32Array.from(p); this.apply(this.cur, t, dt); }
   play(p, t, dt) { this.cur = Float32Array.from(p); this.apply(p, t, dt); }
   apply(p, t = 0, dt = 0.016) {
-    this.tm.value = t; const v = (k) => V(p[AT[k]], p[AT[k] + 1], p[AT[k] + 2]), g = (k) => p[AT[k]], E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), br = Math.sin(t * 1.9 + this.seed), sway = Math.sin(t * 0.7 + this.seed);
+    const armed = this.bat && !this.free; this.tm.value = t; const v = (k) => V(p[AT[k]], p[AT[k] + 1], p[AT[k] + 2]), g = (k) => p[AT[k]], E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), br = Math.sin(t * 1.9 + this.seed), sway = Math.sin(t * 0.7 + this.seed);
     const lean = g('lean') + br * 0.008, qP = E(lean * 0.4, g('hip'), -g('side') * 0.3), qC = E(lean, g('yaw') + sway * 0.012, -g('side')), qS = qP.clone().slerp(qC, 0.5), B = this.B, pel = v('pel'); pel.x += sway * 0.006; pel.y += br * 0.003;
     const on = (o, q, x, y, z) => V(x, y, z).applyQuaternion(q).add(o), set = (b, o, q) => { b.position.copy(o); b.quaternion.copy(q); };
     const spine = on(pel, qP, 0, 0.12, 0), chest = on(spine, qS, 0, 0.16, 0), neck = on(chest, qC, 0, 0.28, -0.015); set(B.pelvis, pel, qP); set(B.spine, spine, qS); set(B.chest, chest, qC);
     // head: follow the gaze target when there is one, within what a neck can do
     let yw = g('head') + g('yaw') * 0.3, nd = g('nod'); if (this.gaze) { this.root.updateWorldMatrix(true, false); this.rig.updateMatrixWorld(); const l = this.rig.worldToLocal(this.gaze.clone()).sub(neck); yw = Math.atan2(l.x, l.z); nd = -Math.atan2(l.y - 0.19, Math.hypot(l.x, l.z)); let r = yw - g('yaw'); r = Math.atan2(Math.sin(r), Math.cos(r)); yw = g('yaw') + clamp(r, -1.45, 1.45); nd = clamp(nd, -0.75, 0.6); }
     const f = this.cur0 ? 1 - Math.exp(-14 * dt) : 1; this.cur0 = true; this.hy += (yw - this.hy) * f; this.hn += (nd - this.hn) * f; const qH = E(this.hn, this.hy, 0), qN = qC.clone().slerp(qH, 0.45); set(B.neck, neck, qN); this.head.position.copy(on(neck, qN, 0, 0.1, 0.02).add(V(0, 0.09, 0).applyQuaternion(qH))); this.head.quaternion.copy(qH);
-    const dir = this.bat && v('bat').normalize(), grip = this.bat && v('hR').add(v('hL')).multiplyScalar(0.5);
+    const dir = armed && v('bat').normalize(), grip = armed && v('hR').add(v('hL')).multiplyScalar(0.5);
     for (const [H, s] of [['L', 1], ['R', -1]]) {
       // arm: the shoulder blade follows the hand a little, then two-bone solve to the wrist
-      let hand = this.bat ? grip.clone().addScaledVector(dir, s < 0 ? 0.046 : -0.044) : v('h' + H), sh = on(chest, qC, s * 0.19, 0.225, -0.01); const to = hand.clone().sub(sh), far = to.length(); sh.addScaledVector(to.divideScalar(far || 1), clamp((far - 0.42) * 0.3, 0, 0.055)); if (hand.y > sh.y) sh.y += Math.min(0.045, (hand.y - sh.y) * 0.1);
-      let wrist, Y; if (this.bat) { Y = sh.clone().sub(hand); Y.addScaledVector(dir, -Y.dot(dir)).normalize(); wrist = hand.clone().addScaledVector(Y, HAND); }
-      const e = g('e' + H), pole = V(s * (0.35 + 0.65 * e), -0.85 * (1 - e) + 0.1 * e, this.bat && s > 0 ? 0.75 : -0.55).applyQuaternion(qC), tgt = wrist || hand, el = this.ik(sh, tgt, UPPER, FORE + (wrist ? 0 : HAND), pole), u = sh.clone().sub(el).normalize(), fd = el.clone().sub(tgt).normalize(), back = pole.clone().addScaledVector(u, -pole.dot(u)).normalize().negate(), X = V().crossVectors(u, back).normalize(), z2 = V().crossVectors(X, fd).normalize();
+      let hand = armed ? grip.clone().addScaledVector(dir, s < 0 ? 0.046 : -0.044) : v('h' + H), sh = on(chest, qC, s * 0.19, 0.225, -0.01); const to = hand.clone().sub(sh), far = to.length(); sh.addScaledVector(to.divideScalar(far || 1), clamp((far - 0.42) * 0.3, 0, 0.055)); if (hand.y > sh.y) sh.y += Math.min(0.045, (hand.y - sh.y) * 0.1);
+      let wrist, Y; if (armed) { Y = sh.clone().sub(hand); Y.addScaledVector(dir, -Y.dot(dir)).normalize(); wrist = hand.clone().addScaledVector(Y, HAND); }
+      const e = g('e' + H), pole = V(s * (0.35 + 0.65 * e), -0.85 * (1 - e) + 0.1 * e, armed && s > 0 ? 0.75 : -0.55).applyQuaternion(qC), tgt = wrist || hand, el = this.ik(sh, tgt, UPPER, FORE + (wrist ? 0 : HAND), pole), u = sh.clone().sub(el).normalize(), fd = el.clone().sub(tgt).normalize(), back = pole.clone().addScaledVector(u, -pole.dot(u)).normalize().negate(), X = V().crossVectors(u, back).normalize(), z2 = V().crossVectors(X, fd).normalize();
       const qU = basis(X, u, back), qF = basis(X, fd, z2), rU = qU.clone().multiply(this.rq['a' + H]), rF = qF.clone().multiply(this.rq['a' + H]); set(B['ua' + H], sh, rU); set(B['fa' + H], el, rF); set(B['el' + H], el, rU.clone().slerp(rF, 0.5));
-      const hg = this.hand[H]; if (this.bat) { const hx = dir.clone().multiplyScalar(s); hg.position.copy(hand = tgt.clone().addScaledVector(Y, -HAND)); hg.quaternion.copy(basis(hx, Y, V().crossVectors(hx, Y))); if (s < 0) this.batAt = hand; }
+      const hg = this.hand[H]; if (armed) { const hx = dir.clone().multiplyScalar(s); hg.position.copy(hand = tgt.clone().addScaledVector(Y, -HAND)); hg.quaternion.copy(basis(hx, Y, V().crossVectors(hx, Y))); if (s < 0) this.batAt = hand; }
       else if (H === 'L' && this.glove) { const y = fd.clone().negate(), z = V(0, 0.15, 1).applyQuaternion(qC); z.addScaledVector(y, -z.dot(y)).normalize(); hg.position.copy(tgt); hg.quaternion.copy(basis(V().crossVectors(y, z), y, z)); }
       else { hg.position.copy(tgt); hg.quaternion.copy(qF.clone().multiply(E(0, -s * 1.35, 0))); }
       // leg
       const hip = on(pel, qP, s * 0.095, -0.03, 0), ft = v('f' + H), ty = g('t' + H), kd = Math.sin(ty) * 0.6 + Math.sin(g('hip')) * 0.4 + s * 0.12, kn = this.ik(hip, ft, THIGH, SHIN, V(kd, 0.25, Math.max(0.05, Math.cos(ty) * 0.6 + Math.cos(g('hip')) * 0.4))), a = hip.clone().sub(kn).normalize(), b = kn.clone().sub(ft).normalize(), fw = V(kd, 0.25, Math.max(0.05, Math.cos(ty) * 0.6 + Math.cos(g('hip')) * 0.4)); fw.addScaledVector(a, -fw.dot(a)).normalize(); const x = V().crossVectors(a, fw).normalize(), zb = V().crossVectors(x, b).normalize();
       const rT = basis(x, a, fw).multiply(this.rq['t' + H]), rS = basis(x, b, zb).multiply(this.rq['s' + H]); set(B['th' + H], hip, rT); set(B['sn' + H], kn, rS); set(B['kn' + H], kn, rT.clone().slerp(rS, 0.5)); this.foot[H].position.copy(ft); this.foot[H].quaternion.copy(E(g('p' + H), ty, 0));
     }
-    if (this.bat) { this.bat.position.copy(this.hand.L.position); this.bat.quaternion.setFromUnitVectors(V(0, 1, 0), dir); }
+    if (armed) { this.bat.position.copy(this.hand.L.position); this.bat.quaternion.setFromUnitVectors(V(0, 1, 0), dir); }
   }
   ik(a, b, l1, l2, pole) { // two-bone solve; also pulls b back within reach
     const d = b.clone().sub(a); let n = d.length(); const m = l1 + l2 - 0.003; if (n > m) { b.copy(a).addScaledVector(d, m / n); d.copy(b).sub(a); n = m; } d.divideScalar(n || 1); const x = (l1 * l1 - l2 * l2 + n * n) / (2 * n || 1), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), q = pole.clone().addScaledVector(d, -pole.dot(d)).normalize(); return a.clone().addScaledVector(d, x).addScaledVector(q, h);
