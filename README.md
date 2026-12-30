@@ -8,7 +8,7 @@ Double-click **START GAME.bat**. It starts the game server and opens http://loca
 
 - **Friend on the same Wi-Fi:** choose *Play a friend* and send them the invite link. If Windows asks, allow Node.js on private networks.
 - **Friend somewhere else:** host the game online (below) and share that address.
-- **Three to eight friends:** choose *Tournament* and share the one link. The host starts it, the draw is random, and one loss knocks you out. Anyone waiting can watch the live matches.
+- **Three to twelve friends:** choose *Tournament* and share the one link. The host starts it, the draw is random, and one loss knocks you out. Anyone waiting can watch the live matches.
 - **Alone:** choose *Practice against the computer*.
 
 ## Put it online

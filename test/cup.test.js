@@ -19,10 +19,10 @@ const legal = (cup, n) => {
 };
 
 test('the draw has a place for everyone and no empty match', () => {
-  for (let n = 2; n <= 8; n++) { const d = draw(n); assert.deepEqual(d.filter((x) => x !== null).sort(), Array.from({ length: n }, (_, i) => i)); for (let i = 0; i < d.length; i += 2) assert.ok(d[i] !== null || d[i + 1] !== null); }
+  for (let n = 2; n <= 12; n++) { const d = draw(n); assert.deepEqual(d.filter((x) => x !== null).sort((a, b) => a - b), Array.from({ length: n }, (_, i) => i)); for (let i = 0; i < d.length; i += 2) assert.ok(d[i] !== null || d[i + 1] !== null); }
 });
-test('tournaments of 2 to 8 players finish with one champion', async () => {
-  await Promise.all([2, 3, 4, 5, 6, 7, 8].map(async (n) => {
+test('tournaments of 2 to 12 players finish with one champion', async () => {
+  await Promise.all([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(async (n) => {
     const { cup, men } = field(n); cup.handle(men[0].conn, { type: 'settings', innings: 1, tempo: 'pro' });
     cup.handle(men[1].conn, { type: 'begin' }); assert.equal(cup.phase, 'lobby', 'only the host starts it'); cup.handle(men[0].conn, { type: 'begin' });
     assert.ok(cup.refuse()); await until(() => cup.phase === 'done', 45000, `${n} players never finished`); await wait(5); legal(cup, n);
@@ -55,13 +55,13 @@ test('ties are broken, and settings are checked', () => {
   const { cup, men } = field(2); cup.handle(men[0].conn, { type: 'settings', map: '__proto__', weather: 'snow', innings: 99 }); assert.equal(cup.settings.map, 'ringside'); assert.equal(cup.settings.weather, 'snow'); assert.equal(cup.settings.innings, 3);
   cup.begin(); const m = cup.matches[0]; cup.play(m); const r = m.room; r.g.stats[1].hits = 3; r.finish(-1, 'final'); assert.equal(m.w, m.b); assert.equal(men[0].last('over').why, 'hits'); cup.close();
 });
-test('over the network: eight join one code, a ninth is turned away', async () => {
+test('over the network: twelve join one code, a thirteenth is turned away', async () => {
   const game = await createGame({ port: 0, speed: 50 }), all = [];
   const open = () => new Promise((ok) => { const ws = new WebSocket(`ws://localhost:${game.port}`), c = { ws, log: [], say: (m) => ws.send(JSON.stringify(m)), last: (t) => c.log.findLast((m) => m.type === t) }; ws.on('message', (d) => c.log.push(JSON.parse(d))); ws.on('open', () => ok(c)); all.push(c); });
   const host = await open(); host.say({ type: 'tourney', profile: { name: 'Host' } }); await until(() => host.last('cup')); const code = host.last('cup').code;
-  for (let i = 0; i < 7; i++) { const c = await open(); c.say({ type: 'join', code, profile: { name: `P${i}` } }); await until(() => c.last('cup')); }
+  for (let i = 0; i < 11; i++) { const c = await open(); c.say({ type: 'join', code, profile: { name: `P${i}` } }); await until(() => c.last('cup')); }
   const late = await open(); late.say({ type: 'join', code }); await until(() => late.last('error')); assert.match(late.last('error').text, /full/);
-  host.say({ type: 'begin' }); await until(() => all.slice(0, 8).every((c) => c.last('start'))); late.say({ type: 'join', code }); await until(() => /started/.test(late.last('error').text));
-  const token = host.last('joined').token; host.ws.close(); await wait(50); const back = await open(); back.say({ type: 'rejoin', code, token }); await until(() => back.last('start')); assert.equal(back.last('start').resumed, true);
+  host.say({ type: 'begin' }); const on = () => all.slice(0, 12).filter((c) => c.last('start')); await until(() => on().length === 8); // the other four skip round one late.say({ type: 'join', code }); await until(() => /started/.test(late.last('error').text));
+  const quit = on()[0], token = quit.last('joined').token; quit.ws.close(); await wait(50); const back = await open(); back.say({ type: 'rejoin', code, token }); await until(() => back.last('start')); assert.equal(back.last('start').resumed, true);
   all.forEach((c) => c.say({ type: 'leave' })); await until(() => game.rooms.size === 0); game.stop();
 });

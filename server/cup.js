@@ -1,9 +1,9 @@
-// A knockout tournament for two to eight people. It holds the players and the bracket, and runs an ordinary Room for each match.
+// A knockout tournament for two to twelve people. It holds the players and the bracket, and runs an ordinary Room for each match.
 import { DEFAULT_SETTINGS } from '../shared/parks.js';
 import { cleanProfile } from '../shared/data.js';
 import { Room, applySettings } from './room.js';
 
-export const CUP_MAX = 8;
+export const CUP_MAX = 12;
 const FIRST_MS = 10000, NEXT_MS = 45000, REJOIN_MS = 45000, EMPTY_MS = 120000;
 const PLAY = new Set(['arm', 'pitch', 'swing', 'take', 'charge', 'punch', 'skip']);
 
@@ -20,7 +20,7 @@ export class Cup {
   of(conn) { return this.members.find((p) => p.conn === conn); }
   get host() { return (this.members.find((p) => !p.left && p.conn) || this.members.find((p) => !p.left))?.id ?? null; }
   get matches() { return this.rounds.flat(); }
-  refuse() { return this.phase !== 'lobby' ? 'That tournament has already started.' : this.members.length >= CUP_MAX ? 'That tournament is full. It holds eight players.' : null; }
+  refuse() { return this.phase !== 'lobby' ? 'That tournament has already started.' : this.members.length >= CUP_MAX ? 'That tournament is full. It holds twelve players.' : null; }
 
   // ---- people ----
   join(conn, profile, token) {
