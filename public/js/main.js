@@ -10,7 +10,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // h('div.card', {onclick, ...}, children) builds elements; text is always inserted as text, never as HTML
 function h(tag, props = {}, ...kids) {
   const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div'); if (cls.length) e.className = cls.join(' ');
-  for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) e[k] = v; else if (k === 'css') for (const [a, b] of Object.entries(v)) e.style.setProperty(a, b); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }
+  for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); /* not e[k]: there a handler returning false would cancel the key press */ else if (k === 'css') for (const [a, b] of Object.entries(v)) e.style.setProperty(a, b); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }
   e.append(...kids.flat(9).filter((c) => c != null && c !== false)); return e;
 }
 const pressed = (v) => ({ 'aria-pressed': String(!!v) });
@@ -40,7 +40,7 @@ const on = {
   joined(m) { session.set({ code: m.code, token: m.token }); },
   gone() { session.set(null); if (G || screen === 'lobby') { toast('That match has ended.'); home(); } },
   error(m) { toast(m.text); if (screen !== 'lobby') session.set(null); },
-  lobby(m) { const fresh = screen !== 'lobby'; if (lobby && m.players.filter(Boolean).length > lobby.players.filter(Boolean).length && !fresh) sfx.hit(); lobby = m; G = null; if (fresh || engine.map?.id !== m.settings.map) { engine.clearCast(); engine.setMap(m.settings.map); engine.setMode('tour'); } showLobby(); },
+  lobby(m) { if (lobby && screen === 'locker') { lobby = m; return; } const fresh = screen !== 'lobby'; if (lobby && m.players.filter(Boolean).length > lobby.players.filter(Boolean).length && !fresh) sfx.hit(); lobby = m; G = null; if (fresh || engine.map?.id !== m.settings.map) { engine.clearCast(); engine.setMap(m.settings.map); engine.setMode('tour'); } showLobby(); },
   start(m) {
     G = { you: m.you, players: m.players, settings: m.settings, state: m.state, phase: 'intro', pick: 0, marks: [], aim: [0, 0.85] }; screen = 'game'; ui.replaceChildren(); modal.hidden = true;
     engine.setMap(m.settings.map); engine.setCast(m.players, m.state); engine.setMode(m.resumed ? myView() : 'tour'); buildHud(); if (!m.resumed) { sfx.start(); crowd(0.7); banner(D.MAPS[m.settings.map].name, `${names()[1]} at ${names()[0]}`, { long: true }); setTimeout(() => G && engine.setMode(myView()), 2700); }
@@ -184,7 +184,7 @@ function locker(t = tab) {
     : t === 'pitches' ? pitchTab(set)
     : t === 'dance' ? [h('p.dim', {}, 'Your home run celebration. Your teammates on base will join in.'), h('div.types', {}, Object.entries(D.CELEBRATIONS).map(([id, o]) => h('button.card', { ...pressed(L.dance === id), onclick: set(() => (L.dance = id)) }, h('b', {}, o.name))))]
     : part('hitter', D.HITTER_TYPES, D.H_STATS, T.HITTER_TRAITS, T.HITTER_PERKS);
-  ui.replaceChildren(h('main.locker', {}, h('header', {}, h('h2', {}, 'Locker room'), h('button.btn.go', { onclick: () => { if (lobby) { engine.clearCast(); engine.setMode('tour'); showLobby(); } else home(); } }, 'Done')),
+  ui.replaceChildren(h('main.locker', {}, h('header', {}, h('h2', {}, 'Locker room'), h('button.btn.go', { onclick: () => { if (lobby) { engine.clearCast(); if (engine.map?.id !== lobby.settings.map) engine.setMap(lobby.settings.map); engine.setMode('tour'); showLobby(); } else home(); } }, 'Done')),
     h('div.tabs', { role: 'tablist' }, [['look', 'Look'], ['pitcher', 'Pitcher'], ['pitches', 'Pitches'], ['hitter', 'Hitter'], ['dance', 'Celebration']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(t === id), onclick: () => locker(id) }, n))), h('div.scroll', {}, body)));
   if (same) ui.querySelector('.scroll').scrollTop = top;
 }
@@ -192,7 +192,7 @@ function locker(t = tab) {
 function outdated() { if (document.querySelector('.stale')) return; const local = /^(localhost|127\.|10\.|192\.168\.)/.test(location.hostname); document.body.append(h('div.stale', { role: 'alert' }, h('b', {}, 'The game was updated. '), local ? 'Close the black START GAME window, open START GAME again, then refresh this page.' : 'Refresh this page.')); }
 let lan = null; fetch('/info').then((r) => r.json()).then((i) => { if (i.stale !== false) outdated(); const a = i.lan.find((x) => x.startsWith('192.168.')) || i.lan[0]; if (a) lan = `http://${a}:${i.port}`; if (screen === 'lobby') showLobby(); }).catch(() => {});
 function showLobby() {
-  if (screen === 'locker' && ui.querySelector('.locker') && document.activeElement?.closest?.('.locker')) return; screen = 'lobby'; hud.hidden = true; modal.hidden = true;
+  screen = 'lobby'; hud.hidden = true; modal.hidden = true;
   const m = lobby, host = m.you === 0, me = m.players[m.you], S = m.settings, local = ['localhost', '127.0.0.1'].includes(location.hostname), link = `${local && lan ? lan : location.origin}/?join=${m.code}`, full = m.players[0] && m.players[1];
   const who = (p, side) => h('div.who', {}, h('div.bar', {}, h('i', { css: { background: p?.profile.look.primary || '#2e2742' } }), h('i', { css: { background: p?.profile.look.secondary || '#2e2742' } })), h('div.in', {}, p ? [h('h3', {}, p.profile.name), h('p.dim', {}, `${D.PITCHER_TYPES[p.profile.pitcher.type].name} · ${D.HITTER_TYPES[p.profile.hitter.type].name}`), h('p.st' + (p.ready ? '.ok' : ''), {}, p.ready ? 'Ready' : 'Getting ready')] : [h('h3.dim', {}, 'Open seat'), h('p.dim', {}, 'Waiting for someone to join')], h('p.dim', {}, side)));
   const opt = (label, set, key, name) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, set.map((v) => h('button.btn' + (S[key] === v ? '.on' : ''), { ...pressed(S[key] === v), disabled: !host && S[key] !== v, onclick: host ? () => send({ type: 'settings', [key]: v }) : null }, name(v)))));
