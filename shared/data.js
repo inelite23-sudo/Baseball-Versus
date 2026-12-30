@@ -12,6 +12,7 @@ export const TEMPOS = {
   legend: { name: 'Legend', mult: 1.45, window: 1, reach: 1, brk: 1, spread: 1, sweet: 0.05, sweep: 0.58, ring: false, hint: null, hard: 1.8, blurb: 'Full speed, full break, tight timing and no hints.' },
 };
 export const INNINGS = [1, 3, 5, 9];
+export const SERIES = [1, 3, 5, 7]; // a single game, or best of 3, 5 or 7
 
 // arm: metres of break toward the pitcher's throwing side (negative = glove side)
 // rise: metres of vertical break (negative = drops)
@@ -183,6 +184,7 @@ export const SLOTS = {
 };
 export const CELEBRATIONS = {
   moonwalk: { name: 'Moonwalk' }, robot: { name: 'Robot' }, worm: { name: 'The Worm' }, guitar: { name: 'Air Guitar' }, floss: { name: 'Floss' }, chicken: { name: 'Chicken Dance' }, disco: { name: 'Disco Fever' }, rocket: { name: 'Rocket Launch' }, flex: { name: 'Muscle Show' }, helicopter: { name: 'Helicopter' },
+  bow: { name: 'Take a Bow' }, archer: { name: 'Bow and Arrow' }, sleep: { name: 'Good Night' }, wave: { name: 'Bye Bye' }, dab: { name: 'Dab' }, crane: { name: 'Crane Kick' }, pushups: { name: 'Push-Ups' }, pirouette: { name: 'Pirouette' }, drums: { name: 'Air Drums' }, zombie: { name: 'Zombie' }, lasso: { name: 'Lasso' }, surf: { name: 'Surfer' },
 };
 
 // How a hitter stands and swings. Each one gives a little and takes a little. window: timing, reach: ring size, ev: how hard the ball leaves,
@@ -258,7 +260,7 @@ export function surprise(look, rnd = Math.random) {
 
 export const DEFAULT_PROFILE = {
   name: 'Rookie',
-  look: { build: 'balanced', dance: 'moonwalk', body: 'human', outfit: 'jersey', two: '#5a3821', mark: 'plain', tail: 'own', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: COLORS[0], secondary: COLORS[8], glow: '#58e0ff', number: 23, throws: 'R', bats: 'R' },
+  look: { build: 'balanced', dance: 'moonwalk', emote: 'bow', body: 'human', outfit: 'jersey', two: '#5a3821', mark: 'plain', tail: 'own', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: COLORS[0], secondary: COLORS[8], glow: '#58e0ff', number: 23, throws: 'R', bats: 'R' },
   pitcher: { type: 'flamethrower', perk: 'first', slot: 'three', bonus: { velocity: 0, control: 3, movement: 2, stamina: 1 }, pitches: ['four', 'slider', 'curve', 'change', 'sinker'] },
   hitter: { type: 'sharpshooter', perk: 'clutch', stance: 'even', swing: 'level', bonus: { contact: 1, power: 3, speed: 1, eye: 1 } },
 };
@@ -292,7 +294,7 @@ export function cleanProfile(p) {
   return {
     name,
     look: {
-      build: own(BUILDS, l.build) ? l.build : d.look.build, dance: own(CELEBRATIONS, l.dance) ? l.dance : d.look.dance,
+      build: own(BUILDS, l.build) ? l.build : d.look.build, dance: own(CELEBRATIONS, l.dance) ? l.dance : d.look.dance, emote: own(CELEBRATIONS, l.emote) ? l.emote : d.look.emote,
       body: own(BODIES, l.body) ? l.body : d.look.body,
       outfit: !own(OUTFITS, l.outfit) ? d.look.outfit : OUTFITS[l.outfit].beast && !(own(BODIES, l.body) && BODIES[l.body].beast) ? 'trunks' : l.outfit,
       two: hex(l.two, d.look.two), mark: own(MARKS, l.mark) ? l.mark : d.look.mark, tail: own(TAILS, l.tail) ? l.tail : d.look.tail,

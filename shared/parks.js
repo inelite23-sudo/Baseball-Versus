@@ -59,4 +59,4 @@ export function parkFor(s) {
   const base = s.map === 'custom' ? customMap(s.custom || DEFAULT_PARK) : { scene: s.map, ...MAPS[s.map] }, w = WEATHER[s.weather] || WEATHER.clear, b = BALLS[s.ball] || BALLS.classic, m = (k) => (w[k] ?? 1) * (b[k] ?? 1), gust = b.gust ?? 1;
   return { ...base, drag: base.drag * m('drag'), brk: base.brk * m('brk'), legs: base.legs * m('legs'), wind: [0, 1].map((i) => (base.wind[i] + (w.wind?.[i] ?? 0)) * gust), ev: m('ev'), reach: m('reach'), spread: m('spread'), mph: b.mph ?? 0, size: b.size };
 }
-export const DEFAULT_SETTINGS = { map: 'ringside', innings: 3, tempo: 'pro', brawls: true, weather: 'clear', ball: 'classic', time: 'day', crowd: 'both', fill: 'normal', custom: null };
+export const DEFAULT_SETTINGS = { map: 'ringside', innings: 3, series: 1, tempo: 'pro', brawls: true, weather: 'clear', ball: 'classic', time: 'day', crowd: 'both', fill: 'normal', custom: null };

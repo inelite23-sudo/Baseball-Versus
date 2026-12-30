@@ -12,7 +12,7 @@ export function botProfile() {
   const pt = pick(Object.keys(PITCHER_TYPES)), ht = pick(Object.keys(HITTER_TYPES));
   return {
     name: pick(['ORBIT-9', 'Big Dipper', 'Vega', 'Null', 'Comet Kid', 'Rigel', 'Dusty Nova']),
-    look: { ...surprise(DEFAULT_PROFILE.look), build: pick(Object.keys(BUILDS)), dance: pick(Object.keys(CELEBRATIONS)), primary: pick(COLORS.slice(3, 8)), secondary: pick(COLORS.slice(8)), glow: pick(['#ffd23d', '#7dffb0', '#ff7bc8']), number: Math.floor(Math.random() * 99), throws: pick(['R', 'R', 'L']), bats: pick(['R', 'R', 'L']) },
+    look: { ...surprise(DEFAULT_PROFILE.look), build: pick(Object.keys(BUILDS)), dance: pick(Object.keys(CELEBRATIONS)), emote: pick(Object.keys(CELEBRATIONS)), primary: pick(COLORS.slice(3, 8)), secondary: pick(COLORS.slice(8)), glow: pick(['#ffd23d', '#7dffb0', '#ff7bc8']), number: Math.floor(Math.random() * 99), throws: pick(['R', 'R', 'L']), bats: pick(['R', 'R', 'L']) },
     pitcher: { type: pt, perk: pick(Object.keys(PITCHER_PERKS)), slot: pick(['three', 'three', 'over', 'side', 'under']), bonus: { control: 3, velocity: 2, movement: 1 }, pitches: ['four', ...Object.keys(PITCHES).filter((k) => k !== 'four').sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 3))] },
     hitter: { type: ht, perk: pick(Object.keys(HITTER_PERKS)), stance: pick(Object.keys(STANCES)), swing: pick(Object.keys(SWINGS)), bonus: { contact: 3, power: 2, speed: 1 } },
   };
@@ -39,6 +39,7 @@ export function makeBot(room, speed = 1) {
         if (m.act === 'bell') { fighting = true; foe = null; box(); }
         else if (m.seat !== me) { foe = m.act; if (m.act === 'jab' && Math.random() < 0.3 / SKILL[room.settings.tempo].fists * 0.5) later(0.02, () => act({ type: 'punch', act: 'block' })); }
       }
+      if (m.type === 'result' && m.k && room.g.pitcher === me && Math.random() < 0.6) later(1.3, () => act({ type: 'emote' })); // rubs it in
       if (m.type === 'await') {
         const s = m.state, pitching = s.pitcher === me;
         if (s.energy[me] >= 100 && Math.random() < 0.5) later(0.4, () => act({ type: 'arm' }));

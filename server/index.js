@@ -10,6 +10,7 @@ import { WebSocketServer } from './vendor/ws/wrapper.mjs';
 import { Room } from './room.js';
 import { makeBot } from './bot.js';
 import { Cup } from './cup.js';
+import { SERIES } from '../shared/data.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -88,7 +89,7 @@ export function createGame({ port = 3000, speed = 1 } = {}) {
         }
         switch (m.type) {
           case 'ping': conn.send({ type: 'pong', t: m.t }); if (Number.isFinite(m.rtt)) conn.rtt = Math.max(0, Math.min(600, m.rtt)); return;
-          case 'create': return enter(newRoom(), m.profile);
+          case 'create': { const r = newRoom(); if (SERIES.includes(m.series)) r.settings.series = m.series; return enter(r, m.profile); }
           case 'tourney': return enter(newRoom(Cup), m.profile);
           case 'solo': { const r = newRoom(); r.settings.tempo = 'rookie'; enter(r, m.profile); const b = makeBot(r, speed); r.join(b.conn, b.profile, null); return; }
           case 'quick':

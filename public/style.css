@@ -210,3 +210,10 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 
 .chips input[type=color]{width:44px;height:40px;padding:2px;border:2px dashed var(--line);border-radius:3px;background:none;cursor:pointer}
 .locker .tabs{overflow-x:auto;scrollbar-width:none}.locker .tabs button{flex:none}@media(min-width:641px){.locker .tabs button{padding:10px 11px;font-size:21px}}
+
+/* series and emotes */
+.bug .tm{position:relative}.wins{position:absolute;left:19px;bottom:3px;display:flex;gap:4px}.bug .tm .wins i{width:14px;height:4px;border-radius:2px;background:var(--line)}.bug .tm .wins i.on{background:var(--gold)}.bug .tm:has(.wins)>span{padding-bottom:6px}
+.touch .wins{left:14px;bottom:2px}.touch .bug .tm .wins i{width:11px;height:3px}
+.emo{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);font-size:24px;padding:14px 30px;white-space:nowrap}.emo[hidden]{display:none}
+.set .w{color:var(--green);font-weight:700}
+.menu .pair .btn{flex:1;padding-left:16px;padding-right:10px}

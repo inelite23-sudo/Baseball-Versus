@@ -47,7 +47,9 @@ export class Engine {
     const key = JSON.stringify([s.map, s.weather || 'clear', s.time || 'day', s.crowd, s.fill, s.map === 'custom' && s.custom, s.map === 'custom' || parkFor(s).wind]); if (this.key === key) return false; this.key = key; const old = this.map;
     this.map = buildMap(s, () => { sfx.thunder(); }); this.map.scene.add(this.actors); this.pass.scene = this.map.scene; old?.dispose(); this.lightUp(); if (this.names) this.map.park.drawBoard(this.names, this.state); return true;
   }
-  setMode(m, snap) { if (this.shift?.some(Boolean) && m !== 'tour' && m !== 'locker') this.setShift(); this.mode = m; if (snap) this.snap = true; }
+  setMode(m, snap) { if (this.shift?.some(Boolean) && m !== 'tour' && m !== 'locker') this.setShift(); if ((m === 'emote') !== (this.mode === 'emote')) this.snap = true; this.mode = m; if (snap) this.snap = true; }
+  // the pitcher shows off after a strikeout, and the infield joins in
+  gloat(id) { if (!this.pitcher) return; this.emote = { id, t: this.now() }; this.moodT = null; this.pitcher.root.position.set(0, 0.24, MOUND_Z); this.pitcher.snap(POSE.stand); this.setMode('emote'); crowd(0.8); this.map.park.cheer(1.6); sfx.dance(); }
 
   // Shape the players while everyone is still in the lobby, a piece at a time, so the match starts without a hitch.
   prepare(look) {
@@ -60,7 +62,7 @@ export class Engine {
   }
 
   // ---- cast ----
-  clearCast() { if (this.warmed) { this.warmed.forEach((f) => f.dispose()); this.warmed = this.ready = null; } for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; this.fight = null; this.bean = 0; this.enc = null; }
+  clearCast() { if (this.warmed) { this.warmed.forEach((f) => f.dispose()); this.warmed = this.ready = null; } for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; this.fight = this.emote = null; this.bean = 0; this.enc = null; }
   setCast(players, state) {
     this.clearCast(); this.state = state; this.players = players; this.names = players.map((p) => p.name); const P = players[state.pitcher], B = players[1 - state.pitcher], put = (f, x, y, z, ry = 0) => { this.dress(f); f.root.position.set(x, y, z); f.root.rotation.y = ry; this.actors.add(f.root); return f; };
     this.pHand = P.look.throws; this.bSide = B.look.bats === 'L' ? 1 : -1; this.stance = B.hitter.stance; this.swingKind = B.hitter.swing; this.speed = statsFor(HITTER_TYPES, B.hitter, B.look.build).speed; this.slot = P.pitcher.slot; this.dance = B.look.dance;
@@ -80,7 +82,7 @@ export class Engine {
   }
 
   // ---- pitch / swing / result ----
-  resetPitch(state) { const flow = this.p && !this.play && !this.fight && !this.bean && this.batter?.root.visible; this.stroll = flow ? this.now() : 0; this.fight = null; this.bean = 0; this.enc = null; if (this.pitcher) { this.pitcher.root.position.set(0, 0.24, MOUND_Z); this.pitcher.root.rotation.set(0, 0, 0); this.pitcher.tip(); this.batter.tip(); this.batter.hold(true); this.batter.root.position.set(this.bSide * 0.95, 0, 0); this.batter.root.rotation.set(0, -this.bSide * Math.PI / 2, 0); this.catcher.root.position.set(0, 0, 1.75); this.catcher.root.rotation.set(0, Math.PI, 0); this.ump.root.position.set(0.34, 0, 2.75); this.ump.root.rotation.set(0, Math.PI, 0); } this.p = null; this.play = null; this.sw = null; this.hist = []; this.ball.visible = false; this.trail.count = 0; if (this.batter) { this.batter.root.visible = true; if (!flow) { this.batter.snap(STANCE_POSE[this.stance] || STANCE_POSE.even); this.pitcher.snap(POSE.lookIn); } } this.field.forEach((f) => { f.root.position.set(f.home.x, 0, f.home.z); f.root.lookAt(0, 0, 0); f.job = null; }); this.moodT = null; if (this.lostBat) { this.lostBat.removeFromParent(); this.lostBat = null; } if (this.batter?.bat) this.batter.bat.visible = true; if (state) { this.setState(state); this.placeRunners(state.bases); } }
+  resetPitch(state) { const flow = this.p && !this.emote && !this.play && !this.fight && !this.bean && this.batter?.root.visible; this.stroll = flow ? this.now() : 0; this.fight = this.emote = null; this.bean = 0; this.enc = null; if (this.pitcher) { this.pitcher.root.position.set(0, 0.24, MOUND_Z); this.pitcher.root.rotation.set(0, 0, 0); this.pitcher.tip(); this.batter.tip(); this.batter.hold(true); this.batter.root.position.set(this.bSide * 0.95, 0, 0); this.batter.root.rotation.set(0, -this.bSide * Math.PI / 2, 0); this.catcher.root.position.set(0, 0, 1.75); this.catcher.root.rotation.set(0, Math.PI, 0); this.ump.root.position.set(0.34, 0, 2.75); this.ump.root.rotation.set(0, Math.PI, 0); } this.p = null; this.play = null; this.sw = null; this.hist = []; this.ball.visible = false; this.trail.count = 0; if (this.batter) { this.batter.root.visible = true; if (!flow) { this.batter.snap(STANCE_POSE[this.stance] || STANCE_POSE.even); this.pitcher.snap(POSE.lookIn); } } this.field.forEach((f) => { f.root.position.set(f.home.x, 0, f.home.z); f.root.lookAt(0, 0, 0); f.job = null; }); this.moodT = null; if (this.lostBat) { this.lostBat.removeFromParent(); this.lostBat = null; } if (this.batter?.bat) this.batter.bat.visible = true; if (state) { this.setState(state); this.placeRunners(state.bases); } }
   startPitch(m, batting) { const p = m.pitch; this.p = { ...p, t0: this.now() + WINDUP + m.hold, read: m.read, batting, slow: m.sigH === 'sharpshooter', warp: m.sigH === 'comet' }; this.sw = null; this.play = null; this.hist = []; this.whooshed = false; this.caught = false; }
   pitchT() { return this.p ? this.now() - this.p.t0 : -9; }
   doSwing(t, x, y, power) { this.sw = { t, x, y, power }; sfx.swing(); }
@@ -203,8 +205,10 @@ export class Engine {
     const p = this.p, pt = this.pitchT(), pos = this.ball.position, mood = this.moodT, mt = mood ? now - mood.t : 0, live = p && pt > 0 && pt < p.T + 0.2, eyes = pos.clone(); let show = false;
     const plate = v3([0, 1.1, 0]), mound = v3([0, 1.7, MOUND_Z]), hitting = this.play?.begun, watch = live || hitting ? eyes : null;
     // pitcher
-    this.pitcher.gaze = pt < -0.75 || !p ? plate : hitting ? eyes : pt > -0.5 ? plate : null;
-    if (p && pt < 0.9) this.pitcher.play(throwAt(pt, this.slot), t, dt, 'throw');
+    const E = this.emote, D = E && danceAt(E.id, now - E.t);
+    this.pitcher.gaze = E ? null : pt < -0.75 || !p ? plate : hitting ? eyes : pt > -0.5 ? plate : null;
+    if (E) { const f = this.pitcher, o = f.root.position; o.set(D.x, 0.24 + D.y, MOUND_Z + D.z); f.root.rotation.set(0, D.ry, 0); f.tip(D.tip); f.ease(D.p, t, dt, 26); if (D.fx && Math.random() < D.fx * 0.6) this.burst([o.x, o.y + 0.1, o.z], Math.ceil(D.fx * 9), 2.2, ['#ff7a1a', '#ffd23d', '#fff'], 0.6); if (Math.random() < 0.05) this.burst([(Math.random() - 0.5) * 7, 4 + Math.random() * 2, MOUND_Z - 3], 26, 2.4, FIREWORKS, 1.2); }
+    else if (p && pt < 0.9) this.pitcher.play(throwAt(pt, this.slot), t, dt, 'throw');
     else if (mood?.pitcher === 'up' && mt < 1.4 && mt >= 0) this.pitcher.ease(this.along(pumpAt(mt), 1.1), t, dt, 16);
     else if (!p && now - this.stroll < 0.95) { const k = (now - this.stroll) / 0.95, q = this.along(runAt(-1.15 * k * k * (3 - 2 * k) - 0.1, 0.22), 1.1 * (1 - k * k * (3 - 2 * k))); q[AT.yaw] -= 0.3 * k; q[AT.hip] -= 0.5 * k; this.pitcher.ease(q, t, dt, 15); } // walks back to the rubber
     else this.pitcher.ease(p ? this.along(mood?.pitcher === 'down' ? POSE.hips : POSE.stand, 1.1) : POSE.lookIn, t, dt, 5);
@@ -250,7 +254,7 @@ export class Engine {
     // fielders
     const hit = hitting && this.play.m.kind === 'play', h = hit ? now - this.play.at : 0, pl = this.play?.m.play;
     this.field.forEach((f, i) => {
-      const o = f.root.position, px = o.x, pz = o.z, j = hit && f.job, main = j && !j.cover; let tx = f.home.x, tz = f.home.z, pose = p && pt > -0.6 ? POSE.ready : i % 3 === 1 ? POSE.wait : POSE.stand, rate = 7, face = null;
+      const o = f.root.position, px = o.x, pz = o.z, j = hit && f.job, main = j && !j.cover; let tx = f.home.x, tz = f.home.z, pose = E ? POSE.arms : p && pt > -0.6 ? POSE.ready : i % 3 === 1 ? POSE.wait : POSE.stand, rate = 7, face = null;
       f.gaze = watch || (p ? mound : plate);
       if (j) { const k = clamp((h - 0.25) / Math.max(0.3, j.t - 0.25), 0, 1), e = k < 0.12 ? (k * k) / 0.24 : k - 0.06 * (1 - k) / 0.88; tx += (j.x - tx) * e; tz += (j.z - tz) * e; }
       else if (hit && h > 0.4) { const k = Math.min(1, (h - 0.4) / 3) * 0.1; tx += (pos.x - tx) * k; tz += (pos.z - tz) * k; }
@@ -298,6 +302,7 @@ export class Engine {
         break;
       }
       case 'brawl': { const w = this.fight, T = w ? now - w.t0 : 9, z = this.batter ? this.batter.root.position.z : -17.5; if (w?.intro && T < w.intro - 0.5) { e = [5.2, 1.7, z + 3.4]; l = [0, 1.3, z - 1.5]; f = 40; k = 6; } else { e = w?.out ? [4.4, 2.3, -16.6] : [4.3, 1.75, -17.5]; l = [0, w?.out ? 0.95 : 1.28, -17.5]; f = 34; k = 3.4; } break; }
+      case 'emote': e = [0.9, 1.6, MOUND_Z + 6.2]; l = [0, 1.12 + Math.max(0, this.pitcher ? this.pitcher.root.position.y - 0.24 : 0) * 0.5, MOUND_Z]; f = 26; k = 5; break;
       case 'locker': if (up || low) { e = [0, 1.55, MOUND_Z + 4.6]; l = [0, up ? 1.36 : 1.24, MOUND_Z]; f = 36; k = 6; break; } e = [-0.55, 1.4, MOUND_Z + 4.1]; l = [-0.6, 1.17, MOUND_Z]; f = 36; k = 6; break;
       case 'tour': { const a = t * 0.1; const big = (this.map.theme.decks ?? 1) > 1; e = big ? [Math.sin(a) * 15, 6.4 + Math.sin(t * 0.2) * 1.2, 9 + Math.cos(a) * 5] : [Math.sin(a) * 24, 9 + Math.sin(t * 0.2) * 3, 12 + Math.cos(a) * 9]; l = [Math.sin(a) * -20, 14, -F]; f = 56; k = 1.6; break; }
       default: { const a = Math.sin(t * 0.07) * 0.55; e = [Math.sin(a) * 30, 7.5, 6 + Math.cos(a) * 8]; l = [-Math.sin(a) * 60, 21, -F]; f = 58; k = 2; }
