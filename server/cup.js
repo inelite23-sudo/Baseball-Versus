@@ -70,7 +70,7 @@ export class Cup {
   send(p, m) { p.conn?.send(m); }
   tell(only) { // everyone gets the whole picture each time, so nobody can drift out of step
     if (this.closed) return; const now = performance.now(), host = this.host;
-    const m = { type: 'cup', code: this.code, phase: this.phase, host, settings: this.settings, champ: this.champ, players: this.members.map((p) => ({ id: p.id, name: p.profile.name, look: { primary: p.profile.look.primary, secondary: p.profile.look.secondary }, pitcher: p.profile.pitcher.type, hitter: p.profile.hitter.type, online: !!p.conn, left: p.left })),
+    const m = { type: 'cup', code: this.code, phase: this.phase, host, settings: this.settings, champ: this.champ, players: this.members.map((p) => ({ id: p.id, name: p.profile.name, look: (({ primary, secondary, body, outfit, tail }) => ({ primary, secondary, body, outfit, tail }))(p.profile.look), pitcher: p.profile.pitcher.type, hitter: p.profile.hitter.type, online: !!p.conn, left: p.left })),
       rounds: this.rounds.map((r) => r.map((x) => ({ id: x.id, a: x.a, b: x.b, w: x.w, state: x.state, why: x.why, score: x.room?.g ? [...x.room.g.score] : x.score, inning: x.room?.g?.inning, top: x.room?.g?.top, ready: [...x.ready], ms: x.state === 'next' ? Math.max(0, x.due - now) : 0 }))) };
     for (const p of only ? [only] : this.members) this.send(p, { ...m, you: p.id, fresh: !!only });
   }

@@ -2,7 +2,8 @@
 // skin and bound to a skeleton. Shapes are shared by every player; colours and details are per player.
 import * as THREE from 'three';
 
-const { min, max, abs, hypot, sqrt } = Math, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ss = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+const { abs, sqrt } = Math, hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c), min = (a, b, c, d) => { let m = a < b ? a : b; if (c < m) m = c; if (d < m) m = d; return m; }, max = (a, b) => (a > b ? a : b), // plain versions: the built-in ones are many times slower
+  clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ss = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; }, smax = (a, b, k) => -smin(-a, -b, k);
 const ell = (x, y, z, cx, cy, cz, rx, ry, rz) => { const a = (x - cx) / rx, b = (y - cy) / ry, c = (z - cz) / rz, k0 = hypot(a, b, c), k1 = hypot(a / rx, b / ry, c / rz); return k1 < 1e-6 ? -min(rx, ry, rz) : (k0 * (k0 - 1)) / k1; };
 // tapered capsule between A and B
@@ -16,33 +17,46 @@ export const REST = (() => {
 })();
 const lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
-function bodyDist(px, y, z) {
-  const R = REST, x = hypot(px, 0.013); let d;
-  // torso under a jersey
+// shape: [top, arms, legs]. shirt: tucked in. jacket: hangs over the hips. bare: the body itself, also used under tight suits.
+const PT = [[0.02, 1.525, -0.03], [0.175, 1.485, -0.015], [0, 1.5, -0.022], [0, 1.67, 0.0], [0.093, 0.9, 0.004], [0.104, 0.52, 0.01], [0.104, 0.52, 0.012], [0.111, 0.085, -0.004], [0.11, 0.315, -0.012], [0.104, 0.5, 0.012], [0.105, 0.5, 0.006], [0.109, 0.3, -0.014], [0.095, 0.93, 0.004], [0.108, 0.5, 0.01], [0.108, 0.4, -0.012], [0.11, 0.09, -0.012]]; // fixed points on the body, listed once so they are not rebuilt millions of times
+const bodyDist = (top, arms, legs, R = REST, S1 = lerp3(R.sh, R.el, 0.74), S2 = lerp3(R.el, R.wr, 0.95), S3 = lerp3(R.sh, R.el, 0.55), S4 = lerp3(R.sh, R.el, 0.45), S5 = lerp3(R.sh, R.el, 0.68), A1 = lerp3(R.sh, R.el, 0.3), A2 = lerp3(R.el, R.wr, 0.35), A3 = lerp3(R.el, R.wr, 0.3), A4 = lerp3(R.el, R.wr, 1.08)) => (px, y, z) => {
+  const x = hypot(px, 0.013); let d = 9;
+  if (y > 0.78) { // torso and arms. Skipping parts that cannot reach this height halves the work.
   d = ell(x, y, z, 0, 1.33, 0.0, 0.178, 0.215, 0.122);                       // rib cage
   d = smin(d, ell(x, y, z, 0.08, 1.375, 0.06, 0.092, 0.08, 0.056), 0.075);   // chest muscles
   d = smin(d, ell(x, y, z, 0.1, 1.33, -0.048, 0.085, 0.15, 0.07), 0.07);      // back
-  d = smin(d, ell(x, y, z, 0, 1.12, 0.006, 0.166, 0.19, 0.119), 0.09);        // waist
-  d = smin(d, cap(x, y, z, [0.02, 1.525, -0.03], [0.175, 1.485, -0.015], 0.052, 0.05), 0.055); // shoulders line
+  const nude = top === 'bare'; if (nude) d = smin(d, ell(x, y, z, 0.074, 1.372, 0.07, 0.078, 0.062, 0.052), 0.03);
+  d = smin(d, nude ? ell(x, y, z, 0, 1.12, 0.004, 0.15, 0.19, 0.109) : ell(x, y, z, 0, 1.12, 0.006, 0.166, 0.19, 0.119), 0.09);        // waist
+  d = smin(d, cap(x, y, z, PT[0], PT[1], 0.052, 0.05), 0.055); // shoulders line
   d = smin(d, ell(x, y, z, 0.19, 1.466, -0.008, 0.062, 0.068, 0.064), 0.06);  // deltoid
-  d = smax(d, -(y - 0.985), 0.012);                                           // jersey tucks in at the belt
+  if (top === 'shirt') d = smax(d, -(y - 0.985), 0.012);                      // tucks in at the belt
+  if (top === 'jacket') d = smin(d, smax(ell(x, y, z, 0, 0.98, -0.002, 0.187, 0.33, 0.146), max(0.862 - y, y - 1.2), 0.01), 0.05);
+  // sleeve, then bare arm
+  if (arms === 'short') d = smin(d, cap(x, y, z, R.sh, S1, 0.06, 0.063), 0.06);
+  else if (arms === 'long') { d = smin(d, cap(x, y, z, R.sh, R.el, 0.061, 0.054), 0.06); d = smin(d, cap(x, y, z, R.el, S2, 0.054, 0.045), 0.03); }
+  else { d = smin(d, cap(x, y, z, R.sh, S3, 0.057, 0.05), 0.05); d = smin(d, cap(x, y, z, S4, S5, 0.052, 0.049), 0.03); }
+  let a = cap(x, y, z, A1, R.el, 0.049, 0.04); a = smin(a, cap(x, y, z, R.el, A2, 0.043, 0.047), 0.03); a = smin(a, cap(x, y, z, A3, A4, 0.045, 0.029), 0.03); d = min(d, a);
+  // neck
+  d = smin(d, cap(x, y, z, PT[2], PT[3], 0.058, 0.054), 0.03);
+  }
+  if (y > 1.12) return d;
   // trousers
   let p = ell(x, y, z, 0, 0.965, 0, 0.158, 0.1, 0.112);
   p = smin(p, ell(x, y, z, 0.072, 0.925, -0.052, 0.088, 0.1, 0.082), 0.05);
-  p = smin(p, cap(x, y, z, [0.093, 0.9, 0.004], [0.104, 0.52, 0.01], 0.097, 0.069), 0.045);
-  p = smin(p, ell(x, y, z, 0.103, 0.735, 0.024, 0.081, 0.19, 0.078), 0.06);
-  p = smin(p, cap(x, y, z, [0.104, 0.52, 0.012], [0.11, 0.315, -0.012], 0.072, 0.065), 0.05);
-  p = smin(p, ell(x, y, z, 0.108, 0.35, -0.014, 0.07, 0.05, 0.072), 0.03); // blousing below the knee
+  if (legs === 'knee' || legs === 'long') {
+    p = smin(p, cap(x, y, z, PT[4], PT[5], 0.097, 0.069), 0.045);
+    p = smin(p, ell(x, y, z, 0.103, 0.735, 0.024, 0.081, 0.19, 0.078), 0.06);
+    if (legs === 'long') p = smin(p, cap(x, y, z, PT[6], PT[7], 0.072, 0.061), 0.05);
+    else { p = smin(p, cap(x, y, z, PT[6], PT[8], 0.072, 0.065), 0.05); p = smin(p, ell(x, y, z, 0.108, 0.35, -0.014, 0.07, 0.05, 0.072), 0.03); } // blousing below the knee
+  } else {
+    let q = cap(x, y, z, PT[4], PT[9], 0.09, 0.052); q = smin(q, ell(x, y, z, 0.103, 0.735, 0.026, 0.073, 0.18, 0.07), 0.05); q = smin(q, ell(x, y, z, 0.105, 0.488, 0.026, 0.044, 0.05, 0.042), 0.03); q = smin(q, cap(x, y, z, PT[10], PT[11], 0.048, 0.05), 0.03); p = smin(p, q, 0.045);
+    if (legs === 'shorts') p = min(p, smax(cap(x, y, z, PT[12], PT[13], 0.1, 0.094), 0.6 - y, 0.008));
+  }
   d = smin(d, p, 0.012);
   // socks and calves
-  let c = cap(x, y, z, [0.108, 0.4, -0.012], [0.11, 0.09, -0.012], 0.052, 0.037); c = smin(c, ell(x, y, z, 0.111, 0.31, -0.035, 0.05, 0.1, 0.05), 0.03); d = min(d, c);
-  // sleeve, then bare arm
-  const s1 = lerp3(R.sh, R.el, 0.74); d = smin(d, cap(x, y, z, R.sh, s1, 0.06, 0.063), 0.06);
-  let a = cap(x, y, z, lerp3(R.sh, R.el, 0.3), R.el, 0.049, 0.04); a = smin(a, cap(x, y, z, R.el, lerp3(R.el, R.wr, 0.35), 0.043, 0.047), 0.03); a = smin(a, cap(x, y, z, lerp3(R.el, R.wr, 0.3), lerp3(R.el, R.wr, 1.08), 0.045, 0.029), 0.03); d = min(d, a);
-  // neck
-  d = smin(d, cap(x, y, z, [0, 1.5, -0.022], [0, 1.67, 0.0], 0.058, 0.054), 0.03);
+  let c = cap(x, y, z, PT[14], PT[15], 0.052, 0.037); c = smin(c, ell(x, y, z, 0.111, 0.31, -0.035, 0.05, 0.1, 0.05), 0.03); d = min(d, c);
   return d;
-}
+};
 
 export const BONES = ['pelvis', 'spine', 'chest', 'neck', 'uaL', 'elL', 'faL', 'thL', 'knL', 'snL', 'uaR', 'elR', 'faR', 'thR', 'knR', 'snR'];
 function weigh(px, y, z) { // four bone weights plus region info for the uniform shader
@@ -86,8 +100,8 @@ function skin(dist, lo, hi, h) {
 }
 
 const cache = {}; const once = (k, f) => (cache[k] ??= f());
-export const bodyGeo = (fine) => once('body' + fine, () => {
-  const g = skin(bodyDist, [-0.66, 0.05, -0.2], [0.66, 1.68, 0.2], fine ? 0.0115 : 0.0185), p = g.attributes.position, n = p.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4), P = new Float32Array(n * 2);
+export const bodyGeo = (fine, shape = 'shirt,short,knee') => once('body' + fine + shape, () => {
+  const g = skin(bodyDist(...shape.split(',')), [-0.66, 0.05, -0.2], [0.66, 1.68, 0.2], fine ? 0.0115 : 0.0185), p = g.attributes.position, n = p.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4), P = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { const r = weigh(p.getX(i), p.getY(i), p.getZ(i)); I.set(r.i, i * 4); W.set(r.w, i * 4); P[i * 2] = r.part; P[i * 2 + 1] = r.along; }
   g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); g.setAttribute('part', new THREE.BufferAttribute(P, 2)); return g;
 });
@@ -108,6 +122,28 @@ export const headGeo = (fine) => once('head' + fine, () => skin((px, y, z) => {
   let e = ell(x, y, z, 0.081, -0.004, -0.01, 0.011, 0.028, 0.0175); e = smax(e, -ell(x, y, z, 0.093, -0.002, -0.004, 0.008, 0.02, 0.011), 0.006); d = smin(d, e, 0.012); // ears
   return smin(d, cap(x, y, z, [0, -0.06, -0.02], [0, -0.15, -0.03], 0.055, 0.056), 0.03);
 }, [-0.105, -0.15, -0.125], [0.105, 0.14, 0.135], fine ? 0.0042 : 0.0085));
+
+// Heads, tails and paws for the characters in beasts.js
+const blob = (s, x, y, z) => (s[0] === 'c' ? cap(x, y, z, s[1], s[2], s[3], s[4]) : ell(x, y, z, s[1], s[2], s[3], s[4], s[5], s[6]));
+export const beastHead = (id, b, fine) => once('head' + id + fine, () => {
+  const base = b.bald ? [] : [['e', 0, -0.036, 0.03, 0.058, 0.056, 0.06, 0.05]], list = [...base, ...(b.head || [])].map((s) => { const cut = s[0] === '-'; return { cut, s, k: s.at(-1) }; });
+  const f = (px, y, z) => {
+    const x = abs(px); let d;
+    if (b.round) { const a = Math.atan2(px, z + 0.004), r = b.round * (b.ribs ? 0.97 + 0.035 * abs(Math.cos(a * 5)) : 1); d = hypot(px, (y - 0.014) * (b.ribs ? 1.1 : 1), z + 0.004) - r; }
+    else { d = ell(x, y, z, 0, 0.032, -0.012, 0.079, 0.094, 0.097); for (const { cut, s, k } of list) { const q = blob(s, x, y, z); d = cut ? smax(d, -q, k) : smin(d, q, k); } }
+    return smin(d, cap(x, y, z, [0, -0.06, -0.02], [0, -0.15, -0.03], b.bald ? 0.03 : 0.052, b.bald ? 0.03 : 0.054), 0.03);
+  };
+  return skin(f, [-0.155, -0.16, -0.135], [0.155, b.top || 0.215, b.far || 0.165], fine ? 0.0052 : 0.0095);
+});
+export const tailGeo = (id, pts) => once('tail' + id, () => {
+  const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const [p, r] of pts) for (let i = 0; i < 3; i++) { lo[i] = min(lo[i], p[i] - r - 0.03); hi[i] = max(hi[i], p[i] + r + 0.03); }
+  return skin((x, y, z) => { let d = 9; for (let i = 0; i < pts.length - 1; i++) d = smin(d, cap(x, y, z, pts[i][0], pts[i + 1][0], pts[i][1], pts[i + 1][1]), 0.025); return d; }, lo, hi, id === 'pig' || id === 'cat' || id === 'lion' ? 0.0085 : 0.0125);
+});
+export const pawGeo = () => once('paw', () => skin((x, y, z) => { // origin at the ankle, same sole as the shoe
+  let d = cap(x, y, z, [0, -0.02, -0.035], [0.002, -0.034, 0.09], 0.038, 0.028); d = smin(d, cap(x, y, z, [0, 0.05, -0.012], [0, -0.01, 0.0], 0.04, 0.042), 0.04);
+  for (let i = 0; i < 4; i++) d = smin(d, ell(x, y, z, 0.004 + (i - 1.5) * 0.024, -0.038, 0.112 - abs(i - 1.3) * 0.008, 0.0145, 0.018, 0.034), 0.008);
+  return smax(d, -(y + 0.058), 0.006);
+}, [-0.07, -0.075, -0.1], [0.07, 0.11, 0.17], 0.0075));
 
 // Hand curled around a handle that runs along x through the origin. Forearm arrives from +y.
 export const fistGeo = () => once('fist', () => skin((x, y, z) => {

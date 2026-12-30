@@ -213,15 +213,52 @@ export function styleMods(h, at) {
 
 export const BODIES = {
   human: { name: 'Human' }, android: { name: 'Android' }, crystal: { name: 'Crystalline' }, void: { name: 'Voidborn' },
+  // beasts: coats are the colours to pick from, two is the second colour, mark the usual markings
+  dog: { name: 'Dog', beast: true, coats: ['#c98f52', '#8a5a34', '#f1e4cc', '#3a2a22', '#a9a39b'], two: '#5a3821', mark: 'spots' },
+  cat: { name: 'Cat', beast: true, coats: ['#e39a4c', '#8d8a8c', '#f3ede2', '#2a2629', '#b98a62'], two: '#a85a24', mark: 'stripes' },
+  dino: { name: 'Dinosaur', beast: true, coats: ['#5f9a45', '#3f8f86', '#b5743c', '#7a5fb0', '#c24a3c'], two: '#2f5a30', mark: 'stripes' },
+  dragon: { name: 'Dragon', beast: true, coats: ['#b8322a', '#2f8a5a', '#3a5fc0', '#2b2733', '#d9a62e'], two: '#5e1420', mark: 'stripes' },
+  bear: { name: 'Bear', beast: true, coats: ['#7a4e2c', '#3a2a22', '#efe9dc', '#a8764a'], two: '#4a2d18', mark: 'plain' },
+  panda: { name: 'Panda', beast: true, coats: ['#f2eee6', '#e8c9a8'], two: '#1d1b20', mark: 'socks' },
+  lion: { name: 'Lion', beast: true, coats: ['#d9a04e', '#e8c890', '#b87a3a'], two: '#7a3f1a', mark: 'plain' },
+  fox: { name: 'Fox', beast: true, coats: ['#d9662a', '#e9e6e2', '#6a6468', '#a83f1e'], two: '#2a1a14', mark: 'socks' },
+  rabbit: { name: 'Rabbit', beast: true, coats: ['#e9e2d6', '#a58a6e', '#8f8f96', '#3a3338'], two: '#8a6a4e', mark: 'plain' },
+  gorilla: { name: 'Gorilla', beast: true, coats: ['#34323a', '#6b5a4c', '#8a8a92'], two: '#77757e', mark: 'plain' },
+  frog: { name: 'Frog', beast: true, coats: ['#62b344', '#2f8fd0', '#e0a51e', '#d8452e'], two: '#2f6a2a', mark: 'spots' },
+  shark: { name: 'Shark', beast: true, coats: ['#6f8aa0', '#4a5a70', '#3f7fb0', '#c9d3da'], two: '#33485c', mark: 'plain' },
+  duck: { name: 'Duck', beast: true, coats: ['#f4d13c', '#f3efe6', '#3f7a4a', '#7a5a3c'], two: '#c98f1e', mark: 'plain' },
+  pig: { name: 'Pig', beast: true, coats: ['#f0a3a6', '#5a4a4c', '#e8c0a0'], two: '#8a4a50', mark: 'plain' },
+  unicorn: { name: 'Unicorn', beast: true, coats: ['#f4f0f6', '#f2b8d8', '#a9c8f0', '#3a3448'], two: '#b06ad8', mark: 'plain' },
+  alien: { name: 'Alien', beast: true, coats: ['#8fc27a', '#a9b4c0', '#9a86d8', '#5fc0b0'], two: '#3f6a4a', mark: 'spots' },
+  skeleton: { name: 'Skeleton', beast: true, coats: ['#efe8d6', '#c9f0d0', '#f0c9c0'], two: '#17151d', mark: 'bones' },
+  pumpkin: { name: 'Pumpkin Head', beast: true, coats: ['#e8792a', '#efe6d2', '#6a9a3a'], two: '#4f6b2a', mark: 'split' },
+  baseball: { name: 'Baseball Head', beast: true, coats: ['#f4f0e6', '#d8e04a', '#f2b23a'], two: '#c9956a', mark: 'split' },
 };
-export const HELMETS = { cap: { name: 'Ballcap' }, visor: { name: 'Star Visor' }, horns: { name: 'Horned' }, halo: { name: 'Halo' }, fin: { name: 'Finned' } };
+export const MARKS = { plain: { name: 'Plain' }, spots: { name: 'Spots' }, stripes: { name: 'Stripes' }, leopard: { name: 'Leopard' }, socks: { name: 'Socks' }, split: { name: 'Two-tone' }, bones: { name: 'Bones' } };
+export const TAILS = { own: { name: 'Natural' }, none: { name: 'None' }, dog: { name: 'Dog' }, cat: { name: 'Cat' }, fox: { name: 'Fox' }, puff: { name: 'Bunny' }, lion: { name: 'Lion' }, horse: { name: 'Horse' }, pig: { name: 'Curly' }, duck: { name: 'Duck' }, shark: { name: 'Shark' }, dino: { name: 'Dinosaur' }, dragon: { name: 'Dragon' } };
+// shape: [top, arms, legs] picks the body mesh the clothes are painted on. beast: only for characters with fur, scales or feathers.
+export const OUTFITS = {
+  jersey: { name: 'Jersey', shape: 'shirt,short,knee' }, tank: { name: 'Sleeveless', shape: 'shirt,bare,knee' }, shirtless: { name: 'Shirtless', shape: 'bare,bare,knee' }, trunks: { name: 'Beach trunks', shape: 'bare,bare,shorts' },
+  suit: { name: 'Business suit', shape: 'jacket,long,long' }, tux: { name: 'Tuxedo', shape: 'jacket,long,long' }, aloha: { name: 'Aloha shirt', shape: 'jacket,short,shorts' }, denim: { name: 'Overalls', shape: 'shirt,short,long' },
+  hero: { name: 'Superhero', shape: 'bare,bare,bare' }, gi: { name: 'Karate gi', shape: 'jacket,long,long' }, space: { name: 'Spacesuit', shape: 'shirt,long,long' }, knight: { name: 'Knight', shape: 'shirt,long,long' }, bones: { name: 'Skeleton suit', shape: 'bare,bare,bare' }, pajamas: { name: 'Pajamas', shape: 'jacket,long,long' },
+  fur: { name: 'Just fur', shape: 'bare,bare,bare', beast: true },
+};
+export const HELMETS = { cap: { name: 'Ballcap' }, visor: { name: 'Star Visor' }, horns: { name: 'Horned' }, halo: { name: 'Halo' }, fin: { name: 'Finned' }, none: { name: 'No hat' }, tophat: { name: 'Top hat' }, cowboy: { name: 'Cowboy hat' }, crown: { name: 'Crown' }, party: { name: 'Party hat' }, wizard: { name: 'Wizard hat' } };
 export const BATS = { ash: { name: 'Classic Ash' }, neon: { name: 'Neon Tube' }, obsidian: { name: 'Obsidian' }, plasma: { name: 'Plasma Core' } };
 export const SKINS = ['#f6d2b3', '#d9a066', '#a8683c', '#6b3f26', '#8fd3c8', '#9f8be8', '#e8879b', '#b9c4cf'];
 export const COLORS = ['#e8432e', '#f28c28', '#f5c518', '#58b84a', '#1fa79b', '#2f6fe0', '#5b3fd1', '#c23a9b', '#f1e9d8', '#8d99a6', '#1d2333'];
 
+// Choosing a character also gives it a natural coat. Going back to a person gives back a person's skin.
+export function become(look, body) { const b = BODIES[body]; look.body = body; if (b.beast) Object.assign(look, { skin: b.coats[0], two: b.two, mark: b.mark }); else if (!SKINS.includes(look.skin)) look.skin = SKINS[1]; return look; }
+export function surprise(look, rnd = Math.random) {
+  const pick = (a) => a[Math.floor(rnd() * a.length)], beasts = Object.keys(BODIES), l = become({ ...look }, pick(beasts)), b = BODIES[l.body];
+  if (b.beast) { l.skin = pick(b.coats); if (!['split', 'bones', 'socks'].includes(b.mark)) l.mark = pick(['plain', b.mark, 'spots', 'stripes', 'leopard']); } else l.skin = pick(SKINS);
+  l.outfit = pick(Object.keys(OUTFITS).filter((k) => b.beast || !OUTFITS[k].beast)); l.helmet = pick(Object.keys(HELMETS)); l.bat = pick(Object.keys(BATS)); l.primary = pick(COLORS); l.secondary = pick(COLORS.filter((c) => c !== l.primary)); return l;
+}
+
 export const DEFAULT_PROFILE = {
   name: 'Rookie',
-  look: { build: 'balanced', dance: 'moonwalk', body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: COLORS[0], secondary: COLORS[8], glow: '#58e0ff', number: 23, throws: 'R', bats: 'R' },
+  look: { build: 'balanced', dance: 'moonwalk', body: 'human', outfit: 'jersey', two: '#5a3821', mark: 'plain', tail: 'own', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: COLORS[0], secondary: COLORS[8], glow: '#58e0ff', number: 23, throws: 'R', bats: 'R' },
   pitcher: { type: 'flamethrower', perk: 'first', slot: 'three', bonus: { velocity: 0, control: 3, movement: 2, stamina: 1 }, pitches: ['four', 'slider', 'curve', 'change', 'sinker'] },
   hitter: { type: 'sharpshooter', perk: 'clutch', stance: 'even', swing: 'level', bonus: { contact: 1, power: 3, speed: 1, eye: 1 } },
 };
@@ -257,6 +294,8 @@ export function cleanProfile(p) {
     look: {
       build: own(BUILDS, l.build) ? l.build : d.look.build, dance: own(CELEBRATIONS, l.dance) ? l.dance : d.look.dance,
       body: own(BODIES, l.body) ? l.body : d.look.body,
+      outfit: !own(OUTFITS, l.outfit) ? d.look.outfit : OUTFITS[l.outfit].beast && !(own(BODIES, l.body) && BODIES[l.body].beast) ? 'trunks' : l.outfit,
+      two: hex(l.two, d.look.two), mark: own(MARKS, l.mark) ? l.mark : d.look.mark, tail: own(TAILS, l.tail) ? l.tail : d.look.tail,
       helmet: own(HELMETS, l.helmet) ? l.helmet : d.look.helmet,
       bat: own(BATS, l.bat) ? l.bat : d.look.bat,
       skin: hex(l.skin, d.look.skin), primary: hex(l.primary, d.look.primary), secondary: hex(l.secondary, d.look.secondary), glow: hex(l.glow, d.look.glow),

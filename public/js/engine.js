@@ -7,10 +7,10 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { parkFor } from '/shared/parks.js';
 import { ballSkin } from './scenery.js';
 import { smoothPass, skyLight } from './polish.js';
-import { SKINS, PITCHES, HITTER_TYPES, statsFor } from '/shared/data.js';
+import { SKINS, BODIES, PITCHES, HITTER_TYPES, statsFor } from '/shared/data.js';
 import { BASES, WINDUP, SWING_LEAD,  MOUND_Z, pitchPos, simulateHit, fielderSpots, homeToFirst } from '/shared/physics.js';
 import { buildMap } from './maps.js';
-import { Figure, RIM } from './figure.js';
+import { Figure, RIM, shapesFor } from './figure.js';
 import { bodyGeo, headGeo, fistGeo, shoeGeo, gloveGeo } from './body.js';
 import { AT, P as POSE, throwAt, STANCE_POSE, loadAt, swingAt, runAt, pumpAt, punchAt, F, jabAt, hookAt, hurtAt, dizzyAt, beanedAt, danceAt } from './motion.js';
 import { sfx, crowd, setCrowd } from './audio.js';
@@ -49,15 +49,25 @@ export class Engine {
   }
   setMode(m, snap) { if (this.shift?.some(Boolean) && m !== 'tour' && m !== 'locker') this.setShift(); this.mode = m; if (snap) this.snap = true; }
 
+  // Shape the players while everyone is still in the lobby, a piece at a time, so the match starts without a hitch.
+  prepare(look) {
+    const key = [look.body, look.outfit, look.tail].join(); this.ready ??= new Set(); if (this.ready.has(key)) return; this.ready.add(key);
+    [...shapesFor(look, true), ...shapesFor(look, false), () => this.warm(look)].forEach((f, i) => setTimeout(f, 250 + i * 180));
+  }
+  warm(look) { // let the graphics card get the paint ready in the background
+    if (this.batter) return; const ump = { ...look, body: 'human', outfit: 'jersey', helmet: 'cap', tail: 'none' }, f = [new Figure({ ...look, label: '' }, { bat: true, fine: true }), new Figure({ ...look, label: '' }, { glove: true, gear: true }), new Figure(ump, { gear: true })], g = new THREE.Group(); f.forEach((x) => { this.dress(x); g.add(x.root); });
+    const old = this.r.getRenderTarget(); this.r.setRenderTarget(this.composer.renderTarget1); this.r.compileAsync(g, this.cam, this.map.scene).catch(() => {}); this.r.setRenderTarget(old); (this.warmed ??= []).push(...f);
+  }
+
   // ---- cast ----
-  clearCast() { for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; this.fight = null; this.bean = 0; this.enc = null; }
+  clearCast() { if (this.warmed) { this.warmed.forEach((f) => f.dispose()); this.warmed = this.ready = null; } for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; this.fight = null; this.bean = 0; this.enc = null; }
   setCast(players, state) {
     this.clearCast(); this.state = state; this.players = players; this.names = players.map((p) => p.name); const P = players[state.pitcher], B = players[1 - state.pitcher], put = (f, x, y, z, ry = 0) => { this.dress(f); f.root.position.set(x, y, z); f.root.rotation.y = ry; this.actors.add(f.root); return f; };
     this.pHand = P.look.throws; this.bSide = B.look.bats === 'L' ? 1 : -1; this.stance = B.hitter.stance; this.swingKind = B.hitter.swing; this.speed = statsFor(HITTER_TYPES, B.hitter, B.look.build).speed; this.slot = P.pitcher.slot; this.dance = B.look.dance;
     const hi = this.quality !== 'low', tag = (p) => ({ ...p.look, label: p.name });
     this.pitcher = put(new Figure(tag(P), { mirror: this.pHand === 'L', glove: true, fine: hi, scale: 1.02 }), 0, 0.24, MOUND_Z);
     this.batter = put(new Figure(tag(B), { mirror: B.look.bats === 'L', bat: true, fine: hi, scale: 1.02 }), this.bSide * 0.95, 0, 0, -this.bSide * Math.PI / 2);
-    const names = ['Vance', 'Okoro', 'Reyes', 'Lind', 'Sato', 'Boone', 'Adeyemi', 'Cruz'], tones = P.look.body === 'human' ? SKINS.slice(0, 4) : [P.look.skin], mate = (i) => ({ ...P.look, helmet: 'cap', skin: tones[(i + 1) % tones.length], number: [2, 13, 7, 34, 5, 21, 44, 18][i], label: names[i], build: ['compact', 'slugger', 'balanced', 'compact', 'balanced', 'lanky', 'lanky', 'balanced'][i] }), spots = fielderSpots(this.map.map);
+    const names = ['Vance', 'Okoro', 'Reyes', 'Lind', 'Sato', 'Boone', 'Adeyemi', 'Cruz'], tones = P.look.body === 'human' ? SKINS.slice(0, 4) : [P.look.skin, ...(BODIES[P.look.body].coats || [])], mate = (i) => ({ ...P.look, helmet: ['visor', 'horns', 'halo', 'fin'].includes(P.look.helmet) ? 'cap' : P.look.helmet, skin: tones[(i + 1) % tones.length], number: [2, 13, 7, 34, 5, 21, 44, 18][i], label: names[i], build: ['compact', 'slugger', 'balanced', 'compact', 'balanced', 'lanky', 'lanky', 'balanced'][i] }), spots = fielderSpots(this.map.map);
     this.catcher = put(new Figure(mate(0), { glove: true, gear: true, fine: hi && !this.phone }), 0, 0, 1.75, Math.PI);
     this.ump = put(new Figure({ body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: '#20242e', secondary: '#4a5060', pants: '#5a606c', glow: '#8a90a0', number: 8, label: '' }, { gear: true }), 0.34, 0, 2.75, Math.PI);
     this.spots = spots; this.field = spots.slice(2).map((q, i) => { const f = put(new Figure(mate(i + 1), { glove: true }), q.x, 0, q.z); f.root.lookAt(0, 0, 0); f.home = q; return f; });

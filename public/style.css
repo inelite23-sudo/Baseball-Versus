@@ -207,3 +207,6 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 /* nine to twelve players: four rounds, kept short enough for one computer screen */
 .deep .bye{display:flex;align-items:center}.deep .bye .side{flex:1;min-width:0;border:0;grid-template-columns:7px 1fr}.deep .bye .side b{display:none}.deep .bye p{white-space:nowrap;padding:0 10px 0 0;font-size:14px;min-height:0}.deep section>div{gap:6px}
 @media(min-width:900px) and (min-height:501px){.deep .side{min-height:26px}.deep .side span{font-size:16px;line-height:26px}.deep .side b{font-size:22px;line-height:26px}.deep .tie p{min-height:26px;font-size:14px}.deep .tie .btn{padding:0 12px;font-size:14px}}
+
+.chips input[type=color]{width:44px;height:40px;padding:2px;border:2px dashed var(--line);border-radius:3px;background:none;cursor:pointer}
+.locker .tabs{overflow-x:auto;scrollbar-width:none}.locker .tabs button{flex:none}@media(min-width:641px){.locker .tabs button{padding:10px 11px;font-size:21px}}

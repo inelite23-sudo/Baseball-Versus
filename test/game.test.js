@@ -4,7 +4,7 @@ import { WebSocket } from '../server/vendor/ws/wrapper.mjs';
 import { createGame } from '../server/index.js';
 import { Room } from '../server/room.js';
 import { makeBot } from '../server/bot.js';
-import { cleanProfile, styleMods, BONUS_POINTS, PITCHES, MIXES, MAPS, statsFor, PITCHER_TYPES } from '../shared/data.js';
+import { cleanProfile, styleMods, BONUS_POINTS, PITCHES, MIXES, MAPS, statsFor, PITCHER_TYPES , BODIES, OUTFITS, SKINS, become, surprise } from '../shared/data.js';
 import { WEATHER, BALLS, GRAVITY, AIR, SHAPES, DEFAULT_PARK, cleanPark, parkFor } from '../shared/parks.js';
 import { advance, walk, buildPitch, pitchPos, resolveSwing, SWING_LEAD } from '../shared/physics.js';
 
@@ -68,6 +68,14 @@ test('bots can finish many full matches with legal states', async () => {
     room.join(a.conn, a.profile, 'x'); room.join(b.conn, b.profile, 'y');
   })));
   console.log('runs per 3-inning match:', runs.join(' '));
+});
+test('looks: characters and outfits are rebuilt from safe values, and never change the numbers', () => {
+  const L = (look) => cleanProfile({ look }).look; const odd = L({ body: 'constructor', outfit: '__proto__', mark: 'toString', tail: {}, two: 'red', helmet: 7 });
+  assert.deepEqual([odd.body, odd.outfit, odd.mark, odd.tail, odd.helmet], ['human', 'jersey', 'plain', 'own', 'cap']); assert.match(odd.two, /^#[0-9a-f]{6}$/i);
+  assert.equal(L({ body: 'human', outfit: 'fur' }).outfit, 'trunks', 'people keep their trunks on'); assert.equal(L({ body: 'dog', outfit: 'fur' }).outfit, 'fur');
+  for (const b in BODIES) for (const o in OUTFITS) { const l = L({ body: b, outfit: o }); assert.equal(l.body, b); assert.ok(OUTFITS[l.outfit].shape.split(',').length === 3); }
+  for (let i = 0; i < 300; i++) { const l = surprise(cleanProfile({}).look); assert.deepEqual(L(l), l, 'a surprise is always a legal look'); }
+  assert.equal(become(become({ skin: '#a8683c' }, 'dino'), 'human').skin, SKINS[1]);
 });
 test('two browsers over the network: join, play, drop, rejoin, forfeit', async () => {
   const g = await createGame({ port: 0, speed: 40 });
