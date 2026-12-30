@@ -1,9 +1,9 @@
 // The ballpark itself and six other worlds; scenery.js has the rest. Everything is generated in code: no image or model files.
 import * as THREE from 'three';
-import { parkFor, PATTERNS } from '/shared/parks.js';
+import { FILLS, parkFor, PATTERNS } from '/shared/parks.js';
 import { SCENES, addWeather } from './scenery.js';
 import { fenceAt, BASES } from '/shared/physics.js';
-import { kitten, puppy, petMaterial, KITTEN_FUR, PUPPY_FUR } from './pets.js';
+import { CROWD, petMaterial } from './pets.js';
 
 export const C = (h) => new THREE.Color(h);
 export const TAU = Math.PI * 2;
@@ -126,16 +126,16 @@ function buildPark(map, th, scene, tick) {
     const a = s < 0 ? -Math.PI : 0.92, b = s < 0 ? -0.92 : Math.PI, y = 1.3 + r * 0.85, d = 0.2 + r * 1.35;
     g.add(new THREE.Mesh(ribbon(map, d, y, d + 1.35, y, a, b, 70), seat), new THREE.Mesh(ribbon(map, d + 1.35, y, d + 1.35, y + 0.85, a, b, 70), seat));
     let ang = Math.abs(a) < Math.abs(b) ? a : b; const end = s * Math.PI;
-    while (Math.abs(ang) < Math.PI) { const R = loopRadius(map, ang) + d + 0.7; if (rnd() < 0.8) spots.push([Math.sin(ang) * R, y + 0.42, -Math.cos(ang) * R, ang]); ang += (s * rr(0.75, 1.15)) / R; if (Math.abs(ang) > Math.abs(end)) break; }
+    while (Math.abs(ang) < Math.PI) { const R = loopRadius(map, ang) + d + 0.7; if (rnd() < th.fill) spots.push([Math.sin(ang) * R, y + 0.42, -Math.cos(ang) * R, ang]); ang += (s * rr(0.75, 1.15)) / R; if (Math.abs(ang) > Math.abs(end)) break; }
   }
-  const cheer = { value: 0.15 }, tt = { value: 0 }, fur = petMaterial(cheer, tt), kinds = spots.map(() => (th.crowd === 'kittens' ? 0 : th.crowd === 'puppies' ? 1 : rnd() < 0.5 ? 0 : 1)), lights = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.035, 0.34, 2, 5), new THREE.MeshBasicMaterial(), spots.length); let nl = 0;
+  const cheer = { value: 0.15 }, tt = { value: 0 }, fur = petMaterial(cheer, tt), cast = CROWD[th.crowd], kinds = spots.map(() => Math.floor(rnd() * cast.length)), lights = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.035, 0.34, 2, 5), new THREE.MeshBasicMaterial(), spots.length); let nl = 0;
   lights.material.onBeforeCompile = (s) => { s.uniforms.cheer = cheer; s.uniforms.tt = tt; s.vertexShader = 'uniform float cheer,tt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat pz=instanceMatrix[3].x*3.1+instanceMatrix[3].z*1.7;transformed.y+=abs(sin(tt*(5.+fract(pz)*3.)+pz))*cheer*.55;'); };
-  const M = new THREE.Matrix4(), gc = th.fanLights.map((h) => C(h).multiplyScalar(2)), pets = [kitten(th.fans[0]), puppy(th.fans[1])].map((geo, k) => new THREE.InstancedMesh(geo, fur, kinds.filter((x) => x === k).length)), at = [0, 0];
+  const M = new THREE.Matrix4(), gc = th.fanLights.map((h) => C(h).multiplyScalar(2)), pets = cast.map(([make], k) => new THREE.InstancedMesh(make(th.fans[k % th.fans.length]), fur, kinds.filter((x) => x === k).length)), at = cast.map(() => 0);
   spots.forEach((s, i) => {
-    const k = kinds[i], n = at[k]++, z = rr(0.88, 1.12), coat = [KITTEN_FUR, PUPPY_FUR][k]; M.makeRotationY(Math.atan2(-s[0], -14 - s[2]) + rr(-0.25, 0.25)).scale(new THREE.Vector3(z, z, z)).setPosition(s[0], s[1] - 0.42, s[2]); pets[k].setMatrixAt(n, M); pets[k].setColorAt(n, C(coat[Math.floor(rnd() * coat.length)]).multiplyScalar(rr(0.85, 1.05)));
+    const k = kinds[i], n = at[k]++, z = rr(0.88, 1.12), coat = cast[k][1]; M.makeRotationY(Math.atan2(-s[0], -14 - s[2]) + rr(-0.25, 0.25)).scale(new THREE.Vector3(z, z, z)).setPosition(s[0], s[1] - 0.42, s[2]); pets[k].setMatrixAt(n, M); pets[k].setColorAt(n, C(coat[Math.floor(rnd() * coat.length)]).multiplyScalar(rr(0.85, 1.05)));
     if (rnd() < 0.16) { M.makeRotationZ(rr(-0.5, 0.5)).setPosition(s[0] + Math.cos(s[3]) * 0.4, s[1] + 0.5, s[2] + Math.sin(s[3]) * 0.4); lights.setMatrixAt(nl, M); lights.setColorAt(nl++, gc[Math.floor(rnd() * gc.length)]); }
   });
-  lights.count = nl; g.add(...pets, lights);
+  lights.count = nl; if (spots.length) g.add(...pets, lights);
   tick.push((t, dt) => { tt.value = t; cheer.value += (0.12 - cheer.value) * Math.min(1, dt * 0.5); });
   if (decks > 1) upperDeck(map, th, g, wm, trim, seat, cheer, tt);
   if (th.real || map.custom) extras(map, th, g, wm, trim);
@@ -170,10 +170,10 @@ function upperDeck(map, th, g, wm, trim, seat, cheer, tt) {
   for (const s of [-1, 1]) {
     const a = s < 0 ? -Math.PI : 1.12, b = s < 0 ? -1.12 : Math.PI, R = (r0, y, r1, y1, m) => g.add(new THREE.Mesh(ribbon(map, r0, y, r1, y1, a, b, 70), m)), top = y0 + rows, back = d0 + rows * 1.3;
     R(d0, y0 - 1.6, d0, y0 + 0.9, wm); R(d0 - 0.03, y0 + 0.7, d0 - 0.03, y0 + 0.9, trim); R(d0, y0 - 1.6, back, y0 - 1.6, wm); R(back, 0, back, top + 6, wm); R(d0 + 2.4, top + 7.4, back + 0.6, top + 5.4, roof); R(d0 + 2.4, top + 7, d0 + 2.4, top + 7.5, trim);
-    for (let r = 0; r < rows; r++) { const y = y0 + r, d = d0 + r * 1.3; R(d, y, d + 1.3, y, seat); R(d + 1.3, y, d + 1.3, y + 1, seat); for (let q = s * 1.14; Math.abs(q) < Math.PI; q += (s * rr(0.85, 1.25)) / (loopRadius(map, q) + d)) if (rnd() < 0.8) { const k = loopRadius(map, q) + d + 0.7; spots.push([Math.sin(q) * k, y + 0.45, -Math.cos(q) * k]); } }
+    for (let r = 0; r < rows; r++) { const y = y0 + r, d = d0 + r * 1.3; R(d, y, d + 1.3, y, seat); R(d + 1.3, y, d + 1.3, y + 1, seat); for (let q = s * 1.14; Math.abs(q) < Math.PI; q += (s * rr(0.85, 1.25)) / (loopRadius(map, q) + d)) if (rnd() < th.fill) { const k = loopRadius(map, q) + d + 0.7; spots.push([Math.sin(q) * k, y + 0.45, -Math.cos(q) * k]); } }
     for (let q = s * 1.2; Math.abs(q) < Math.PI; q += s * 0.19) { const k = loopRadius(map, q) + d0 + 3, m = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, rows + 5, 6), wm); m.position.set(Math.sin(q) * k, y0 + (rows + 5) / 2 + 1.6, -Math.cos(q) * k); g.add(m); }
   }
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.9 }), im = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.27, 0.42, 2, 6), mat, spots.length), M = new THREE.Matrix4(), cols = [...KITTEN_FUR, ...PUPPY_FUR, ...th.fans.slice(0, 2)];
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.9 }), im = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.27, 0.42, 2, 6), mat, spots.length), M = new THREE.Matrix4(), cols = [...CROWD[th.crowd].flatMap((k) => k[1]), ...th.fans.slice(0, 2)]; if (!spots.length) return;
   mat.onBeforeCompile = (q) => { q.uniforms.cheer = cheer; q.uniforms.tt = tt; q.vertexShader = 'uniform float cheer,tt;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat pz=instanceMatrix[3].x*3.1+instanceMatrix[3].z*1.7;transformed.y+=abs(sin(tt*(5.+fract(pz)*3.)+pz))*cheer*.55;'); };
   spots.forEach((p, i) => { im.setMatrixAt(i, M.makeTranslation(...p)); im.setColorAt(i, C(cols[Math.floor(rnd() * cols.length)])); }); g.add(im);
 }
@@ -406,7 +406,8 @@ const shade = (h, k) => '#' + C(h).multiplyScalar(k).getHexString();
 // s: a match's settings (map, custom, time, weather). boom: called when lightning strikes
 export function buildMap(s, boom) {
   const map = parkFor(s), id = map.scene, W = WORLDS[id] || SCENES[id], c = map.custom, scene = new THREE.Scene(), tick = [], time = map.real || c ? s.time || 'day' : 'day'; seed = 7 + id.length * 131;
-  const th = c ? { ...W.th, grass: [c.grass, shade(c.grass, 0.72)], dirt: [c.dirt, shade(c.dirt, 0.78)], pattern: PATTERNS[c.pattern].id, wall: c.paint, trim: c.trim, trimPower: W.th.trimPower ?? 1.5, stand: shade(c.paint, 1.25), decks: { small: 0, classic: 1, grand: 2 }[c.stands], crowd: c.crowd, fanLights: [c.trim, '#ffffff'] } : W.th;
+  const th = c ? { ...W.th, grass: [c.grass, shade(c.grass, 0.72)], dirt: [c.dirt, shade(c.dirt, 0.78)], pattern: PATTERNS[c.pattern].id, wall: c.paint, trim: c.trim, trimPower: W.th.trimPower ?? 1.5, stand: shade(c.paint, 1.25), decks: { small: 0, classic: 1, grand: 2 }[c.stands], fanLights: [c.trim, '#ffffff'] } : { ...W.th };
+  th.crowd = Object.hasOwn(CROWD, s.crowd ?? '') ? s.crowd : c?.crowd || 'both'; th.fill = (FILLS[s.fill] || FILLS.normal).k;
   scene.background = C('#020208'); W.build(scene, map, tick, { time });
   const park = buildPark(map, th, scene, tick), air = addWeather(scene, tick, s.weather, time === 'night' || !(W.th.real || id === 'skyhold'), boom);
   return { map, theme: th, scene, park, air, update(t, dt) { for (const f of tick) f(t, dt); },

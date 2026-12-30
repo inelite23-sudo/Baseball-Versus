@@ -1,4 +1,4 @@
-import { WEATHER, BALLS, TIMES, DEFAULT_SETTINGS, cleanPark, parkFor } from '../shared/parks.js';
+import { WEATHER, BALLS, TIMES, CROWDS, FILLS, DEFAULT_SETTINGS, cleanPark, parkFor } from '../shared/parks.js';
 import { MAPS, TEMPOS, INNINGS, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, cleanProfile } from '../shared/data.js';
 import { hitterMods, pitcherMods, situation } from '../shared/traits.js';
 import { Brawl } from './brawl.js';
@@ -11,7 +11,7 @@ const num = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 
 export function applySettings(set, m) {
   if (typeof m.map === 'string' && Object.hasOwn(MAPS, m.map)) set.map = m.map;
   if (m.map === 'custom' && m.custom) { set.map = 'custom'; set.custom = cleanPark(m.custom); }
-  for (const [k, list] of [['weather', WEATHER], ['ball', BALLS], ['time', TIMES]]) if (typeof m[k] === 'string' && Object.hasOwn(list, m[k])) set[k] = m[k];
+  for (const [k, list] of [['weather', WEATHER], ['ball', BALLS], ['time', TIMES], ['crowd', CROWDS], ['fill', FILLS]]) if (typeof m[k] === 'string' && Object.hasOwn(list, m[k])) set[k] = m[k];
   if (INNINGS.includes(m.innings)) set.innings = m.innings;
   if (typeof m.tempo === 'string' && Object.hasOwn(TEMPOS, m.tempo)) set.tempo = m.tempo;
   if (typeof m.brawls === 'boolean') set.brawls = m.brawls;

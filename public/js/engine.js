@@ -12,7 +12,7 @@ import { buildMap } from './maps.js';
 import { Figure } from './figure.js';
 import { bodyGeo, headGeo, fistGeo, shoeGeo, gloveGeo } from './body.js';
 import { AT, P as POSE, throwAt, stance, loadAt, swingAt, runAt, pumpAt, punchAt, F, jabAt, hookAt, hurtAt, dizzyAt, beanedAt, danceAt } from './motion.js';
-import { sfx, crowd } from './audio.js';
+import { sfx, crowd, setCrowd } from './audio.js';
 
 const v3 = (a) => new THREE.Vector3(...a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TRAIL = 26, THROW = 0.42; // THROW: seconds from glove to release
 const FIREWORKS = ['#ffcf5a', '#ff5a7a', '#5ae0ff', '#a87aff', '#7affa0'];
@@ -40,8 +40,8 @@ export class Engine {
   // s: a match's settings. Returns true if the park had to be rebuilt.
   setPark(s) {
     if ((s.ball || 'classic') !== this.ballKind) { this.ballKind = s.ball || 'classic'; const m = this.ball.material; this.ball.material = ballSkin(this.ballKind); m.map?.dispose(); m.dispose(); }
-    this.ballSize = parkFor(s).size; this.foggy = s.weather === 'fog';
-    const key = JSON.stringify([s.map, s.weather || 'clear', s.time || 'day', s.map === 'custom' && s.custom, s.map === 'custom' || parkFor(s).wind]); if (this.key === key) return false; this.key = key; const old = this.map;
+    this.ballSize = parkFor(s).size; this.foggy = s.weather === 'fog'; setCrowd(s.crowd || s.custom?.crowd, s.fill);
+    const key = JSON.stringify([s.map, s.weather || 'clear', s.time || 'day', s.crowd, s.fill, s.map === 'custom' && s.custom, s.map === 'custom' || parkFor(s).wind]); if (this.key === key) return false; this.key = key; const old = this.map;
     this.map = buildMap(s, () => { sfx.thunder(); }); this.map.scene.add(this.actors); this.pass.scene = this.map.scene; old?.dispose(); if (this.names) this.map.park.drawBoard(this.names, this.state); return true;
   }
   setMode(m, snap) { if (this.shift?.some(Boolean) && m !== 'tour') this.setShift(); this.mode = m; if (snap) this.snap = true; }

@@ -31,7 +31,9 @@ export const TIMES = { day: { name: 'Day' }, sunset: { name: 'Sunset' }, night: 
 export const PATTERNS = { stripes: { name: 'Stripes', id: 0 }, checks: { name: 'Checkerboard', id: 1 }, rings: { name: 'Rings', id: 2 }, natural: { name: 'Natural', id: 3 } };
 export const SHAPES = { even: { name: 'Even', skew: 0 }, left: { name: 'Short left field', skew: 0.14 }, right: { name: 'Short right field', skew: -0.14 } };
 export const STANDS = { small: { name: 'Bleachers' }, classic: { name: 'Ballpark' }, grand: { name: 'Grand stadium' } };
-export const CROWDS = { both: { name: 'Kittens and puppies' }, kittens: { name: 'All kittens' }, puppies: { name: 'All puppies' } };
+// who is in the stands, and how full they are. Only for looks and sound: neither changes how the game plays.
+export const CROWDS = { both: { name: 'Kittens and puppies' }, kittens: { name: 'Kittens' }, puppies: { name: 'Puppies' }, people: { name: 'Baseball fans' }, bunnies: { name: 'Bunnies' }, penguins: { name: 'Penguins' }, pandas: { name: 'Pandas' }, frogs: { name: 'Frogs' }, dinos: { name: 'Dinosaurs' }, robots: { name: 'Robots' }, aliens: { name: 'Aliens' }, zoo: { name: 'Everyone' } };
+export const FILLS = { full: { name: 'Sold out', k: 1 }, normal: { name: 'Busy', k: 0.8 }, half: { name: 'Half full', k: 0.4 }, few: { name: 'A few fans', k: 0.08 }, empty: { name: 'Empty', k: 0 } };
 export const GRAVITY = { moon: { name: 'Moon', g: 6.4 }, light: { name: 'Light', g: 8.2 }, earth: { name: 'Earth', g: 9.8 }, heavy: { name: 'Heavy', g: 11.5 } };
 export const AIR = { thin: { name: 'Thin', drag: 0.0028, brk: 0.92 }, normal: { name: 'Normal', drag: 0.0036, brk: 1 }, thick: { name: 'Thick', drag: 0.0052, brk: 1.15 } };
 export const GRASS = ['#4f9a3a', '#2f7a3a', '#8a9a3c', '#1f7a6c', '#3c4fa8', '#7a4fb0', '#c04a7a', '#c9743a', '#8a8c96', '#e4ecf4'], DIRT = ['#b98a56', '#a5532f', '#d9bf8a', '#6b4a38', '#4c4b52', '#7a6a8e'];
@@ -57,4 +59,4 @@ export function parkFor(s) {
   const base = s.map === 'custom' ? customMap(s.custom || DEFAULT_PARK) : { scene: s.map, ...MAPS[s.map] }, w = WEATHER[s.weather] || WEATHER.clear, b = BALLS[s.ball] || BALLS.classic, m = (k) => (w[k] ?? 1) * (b[k] ?? 1), gust = b.gust ?? 1;
   return { ...base, drag: base.drag * m('drag'), brk: base.brk * m('brk'), legs: base.legs * m('legs'), wind: [0, 1].map((i) => (base.wind[i] + (w.wind?.[i] ?? 0)) * gust), ev: m('ev'), reach: m('reach'), spread: m('spread'), mph: b.mph ?? 0, size: b.size };
 }
-export const DEFAULT_SETTINGS = { map: 'ringside', innings: 3, tempo: 'pro', brawls: true, weather: 'clear', ball: 'classic', time: 'day', custom: null };
+export const DEFAULT_SETTINGS = { map: 'ringside', innings: 3, tempo: 'pro', brawls: true, weather: 'clear', ball: 'classic', time: 'day', crowd: 'both', fill: 'normal', custom: null };
