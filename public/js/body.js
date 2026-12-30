@@ -17,30 +17,30 @@ export const REST = (() => {
 const lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
 function bodyDist(px, y, z) {
-  const R = REST, x = abs(px); let d;
+  const R = REST, x = hypot(px, 0.013); let d;
   // torso under a jersey
   d = ell(x, y, z, 0, 1.33, 0.0, 0.178, 0.215, 0.122);                       // rib cage
-  d = smin(d, ell(x, y, z, 0.082, 1.375, 0.066, 0.092, 0.075, 0.056), 0.05);   // chest muscles
-  d = smin(d, ell(x, y, z, 0.105, 1.33, -0.05, 0.085, 0.15, 0.07), 0.05);      // back
-  d = smin(d, ell(x, y, z, 0, 1.13, 0.004, 0.157, 0.17, 0.112), 0.07);        // waist
+  d = smin(d, ell(x, y, z, 0.08, 1.375, 0.06, 0.092, 0.08, 0.056), 0.075);   // chest muscles
+  d = smin(d, ell(x, y, z, 0.1, 1.33, -0.048, 0.085, 0.15, 0.07), 0.07);      // back
+  d = smin(d, ell(x, y, z, 0, 1.12, 0.006, 0.166, 0.19, 0.119), 0.09);        // waist
   d = smin(d, cap(x, y, z, [0.02, 1.525, -0.03], [0.175, 1.485, -0.015], 0.052, 0.05), 0.055); // shoulders line
-  d = smin(d, ell(x, y, z, 0.19, 1.468, -0.008, 0.064, 0.07, 0.066), 0.045);  // deltoid
+  d = smin(d, ell(x, y, z, 0.19, 1.466, -0.008, 0.062, 0.068, 0.064), 0.06);  // deltoid
   d = smax(d, -(y - 0.985), 0.012);                                           // jersey tucks in at the belt
   // trousers
   let p = ell(x, y, z, 0, 0.965, 0, 0.158, 0.1, 0.112);
   p = smin(p, ell(x, y, z, 0.072, 0.925, -0.052, 0.088, 0.1, 0.082), 0.05);
   p = smin(p, cap(x, y, z, [0.093, 0.9, 0.004], [0.104, 0.52, 0.01], 0.097, 0.069), 0.045);
-  p = smin(p, ell(x, y, z, 0.103, 0.735, 0.03, 0.079, 0.17, 0.076), 0.04);
-  p = smin(p, cap(x, y, z, [0.104, 0.52, 0.012], [0.11, 0.315, -0.012], 0.071, 0.063), 0.03);
-  p = smin(p, ell(x, y, z, 0.108, 0.345, -0.018, 0.069, 0.045, 0.072), 0.015); // blousing below the knee
+  p = smin(p, ell(x, y, z, 0.103, 0.735, 0.024, 0.081, 0.19, 0.078), 0.06);
+  p = smin(p, cap(x, y, z, [0.104, 0.52, 0.012], [0.11, 0.315, -0.012], 0.072, 0.065), 0.05);
+  p = smin(p, ell(x, y, z, 0.108, 0.35, -0.014, 0.07, 0.05, 0.072), 0.03); // blousing below the knee
   d = smin(d, p, 0.012);
   // socks and calves
   let c = cap(x, y, z, [0.108, 0.4, -0.012], [0.11, 0.09, -0.012], 0.052, 0.037); c = smin(c, ell(x, y, z, 0.111, 0.31, -0.035, 0.05, 0.1, 0.05), 0.03); d = min(d, c);
   // sleeve, then bare arm
-  const s1 = lerp3(R.sh, R.el, 0.74); d = smin(d, cap(x, y, z, R.sh, s1, 0.06, 0.062), 0.04);
+  const s1 = lerp3(R.sh, R.el, 0.74); d = smin(d, cap(x, y, z, R.sh, s1, 0.06, 0.063), 0.06);
   let a = cap(x, y, z, lerp3(R.sh, R.el, 0.3), R.el, 0.049, 0.04); a = smin(a, cap(x, y, z, R.el, lerp3(R.el, R.wr, 0.35), 0.043, 0.047), 0.03); a = smin(a, cap(x, y, z, lerp3(R.el, R.wr, 0.3), lerp3(R.el, R.wr, 1.08), 0.045, 0.029), 0.03); d = min(d, a);
   // neck
-  d = smin(d, cap(x, y, z, [0, 1.5, -0.022], [0, 1.67, 0.0], 0.063, 0.057), 0.022);
+  d = smin(d, cap(x, y, z, [0, 1.5, -0.022], [0, 1.67, 0.0], 0.058, 0.054), 0.03);
   return d;
 }
 
@@ -80,31 +80,32 @@ function skin(dist, lo, hi, h) {
     if (s !== f[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], !s);
   }
   const nor = new Float32Array(pos.length), e = h * 0.6;
+  for (let r = 0; r < 2; r++) for (let i = 0; i < pos.length; i += 3) { const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]], q = h * 0.25, d = dist(x, y, z), a = dist(x + q, y, z) - dist(x - q, y, z), b = dist(x, y + q, z) - dist(x, y - q, z), c = dist(x, y, z + q) - dist(x, y, z - q), l = a * a + b * b + c * c; if (l < q * q * 0.4) continue; if (abs(x) < h) pos[i] = x * 0.9; const k = clamp((d * 2 * q) / l, -h / sqrt(l), h / sqrt(l)) * 0.9; if (abs(x) >= h) pos[i] -= a * k; pos[i + 1] -= b * k; pos[i + 2] -= c * k; } // settle each point onto the real surface
   for (let i = 0; i < pos.length; i += 3) { const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]], a = dist(x + e, y, z) - dist(x - e, y, z), b = dist(x, y + e, z) - dist(x, y - e, z), c = dist(x, y, z + e) - dist(x, y, z - e), l = hypot(a, b, c) || 1; nor[i] = a / l; nor[i + 1] = b / l; nor[i + 2] = c / l; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('rest', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
 }
 
 const cache = {}; const once = (k, f) => (cache[k] ??= f());
 export const bodyGeo = (fine) => once('body' + fine, () => {
-  const g = skin(bodyDist, [-0.66, 0.05, -0.2], [0.66, 1.68, 0.2], fine ? 0.0125 : 0.021), p = g.attributes.position, n = p.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4), P = new Float32Array(n * 2);
+  const g = skin(bodyDist, [-0.66, 0.05, -0.2], [0.66, 1.68, 0.2], fine ? 0.0115 : 0.0185), p = g.attributes.position, n = p.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4), P = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { const r = weigh(p.getX(i), p.getY(i), p.getZ(i)); I.set(r.i, i * 4); W.set(r.w, i * 4); P[i * 2] = r.part; P[i * 2 + 1] = r.along; }
   g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); g.setAttribute('part', new THREE.BufferAttribute(P, 2)); return g;
 });
 
 // Head: origin at the skull centre, face toward +z.
 export const headGeo = (fine) => once('head' + fine, () => skin((px, y, z) => {
-  const x = abs(px); let d = ell(x, y, z, 0, 0.032, -0.012, 0.077, 0.094, 0.097);              // skull
-  d = smin(d, ell(x, y, z, 0, -0.045, 0.026, 0.059, 0.07, 0.066), 0.045);                       // jaw
-  d = smin(d, ell(x, y, z, 0.044, -0.02, 0.05, 0.026, 0.02, 0.024), 0.03);                      // cheekbones
-  d = smin(d, ell(x, y, z, 0.03, 0.03, 0.074, 0.03, 0.0085, 0.014), 0.02);                      // brow
-  d = smin(d, ell(x, y, z, 0, -0.098, 0.066, 0.024, 0.017, 0.018), 0.028);                      // chin
-  d = smax(d, -ell(x, y, z, 0.031, 0.008, 0.094, 0.0165, 0.0088, 0.017), 0.012);                 // eye sockets
-  d = smin(d, cap(x, y, z, [0, 0.014, 0.083], [0, -0.028, 0.105], 0.0075, 0.0115), 0.012);      // nose
+  const x = abs(px); let d = ell(x, y, z, 0, 0.032, -0.012, 0.079, 0.094, 0.097);              // skull
+  d = smin(d, ell(x, y, z, 0, -0.042, 0.026, 0.062, 0.066, 0.064), 0.055);                       // jaw
+  d = smin(d, ell(x, y, z, 0.041, -0.026, 0.052, 0.028, 0.025, 0.026), 0.04);                      // cheekbones
+  d = smin(d, ell(x, y, z, 0.03, 0.033, 0.073, 0.03, 0.0085, 0.013), 0.026);                      // brow
+  d = smin(d, ell(x, y, z, 0, -0.094, 0.062, 0.025, 0.018, 0.02), 0.035);                      // chin
+  d = smax(d, -ell(x, y, z, 0.031, 0.008, 0.095, 0.0185, 0.0115, 0.017), 0.014);                 // eye sockets
+  d = smin(d, cap(x, y, z, [0, 0.014, 0.083], [0, -0.026, 0.1], 0.007, 0.0112), 0.016);      // nose
   d = smin(d, ell(x, y, z, 0.0125, -0.032, 0.093, 0.0085, 0.0075, 0.01), 0.008);
-  d = smin(d, ell(x, y, z, 0, -0.0585, 0.0865, 0.0235, 0.0058, 0.0085), 0.006);                 // lips
-  d = smin(d, ell(x, y, z, 0, -0.0705, 0.085, 0.0195, 0.0062, 0.0085), 0.006);
+  d = smin(d, ell(x, y, z, 0, -0.0585, 0.0865, 0.025, 0.0062, 0.0085), 0.009);                 // lips
+  d = smin(d, ell(x, y, z, 0, -0.0705, 0.085, 0.0205, 0.0068, 0.0085), 0.009);
   d = smax(d, -ell(x, y, z, 0, -0.0645, 0.097, 0.024, 0.0014, 0.006), 0.003);
-  let e = ell(x, y, z, 0.081, -0.004, -0.008, 0.009, 0.031, 0.019); e = smax(e, -ell(x, y, z, 0.093, -0.002, -0.004, 0.008, 0.02, 0.011), 0.006); d = smin(d, e, 0.008); // ears
+  let e = ell(x, y, z, 0.081, -0.004, -0.01, 0.011, 0.028, 0.0175); e = smax(e, -ell(x, y, z, 0.093, -0.002, -0.004, 0.008, 0.02, 0.011), 0.006); d = smin(d, e, 0.012); // ears
   return smin(d, cap(x, y, z, [0, -0.06, -0.02], [0, -0.15, -0.03], 0.055, 0.056), 0.03);
 }, [-0.105, -0.15, -0.125], [0.105, 0.14, 0.135], fine ? 0.0042 : 0.0085));
 

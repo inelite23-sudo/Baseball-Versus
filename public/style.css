@@ -186,7 +186,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 .build input[type=range]{width:100%;accent-color:var(--gold);height:32px;cursor:pointer}.build input[type=color]{width:44px;height:40px;padding:2px;border:0;border-radius:3px;background:var(--ink3);cursor:pointer}.build input[type=text]{width:100%;margin-bottom:8px}
 @media(max-width:1000px){.maps{grid-auto-columns:calc((100% - 40px)/4.3)}}
 @media(max-width:640px),(max-height:500px){.maps .map{width:150px;aspect-ratio:16/8.4}}
-@media(max-width:640px){.scenes{grid-template-columns:repeat(3,1fr)}.locker.build{top:36%;border-radius:10px 10px 0 0}.build header{padding-top:12px}.build h2{font-size:28px}}
+/* on a phone, keep the player in view above the choices that change how they look or move */
+@media(max-width:640px){.locker.seen{top:36%;border-radius:10px 10px 0 0}.seen header{padding-top:10px}.seen h2{font-size:28px}.scenes{grid-template-columns:repeat(3,1fr)}.locker.build{top:36%;border-radius:10px 10px 0 0}.build header{padding-top:12px}.build h2{font-size:28px}}
 .build .scroll{grid-template-columns:minmax(0,1fr)}.scenes .map{min-width:0}
 .scenes .map{width:auto}
 

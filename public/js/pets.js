@@ -11,7 +11,8 @@ function join(parts) {
   }
   const out = new THREE.BufferGeometry(); for (const [k, a, w] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['fix', fix, 1]]) out.setAttribute(k, new THREE.Float32BufferAttribute(a, w)); out.setIndex(idx); return out;
 }
-const ball = (a = 8, b = 6) => new THREE.SphereGeometry(1, a, b), cone = new THREE.ConeGeometry(1, 1, 4), rod = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
+const LITE = matchMedia('(pointer: coarse)').matches ? 0.75 : 1; // phones get slightly simpler animals
+const ball = (a = 8, b = 6) => new THREE.SphereGeometry(1, Math.max(4, Math.round(a * LITE)), Math.max(3, Math.round(b * LITE))), cone = new THREE.ConeGeometry(1, 1, 4), rod = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
 const both = (f) => [-1, 1].flatMap(f), DARK = '#15101a', PINK = '#ff8fa8';
 // origin at the seat, facing +z, about 1.2 m tall
 const kitten = (scarf) => join([

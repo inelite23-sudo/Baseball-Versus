@@ -2,9 +2,9 @@
 // Poses are for a right-hander facing +z (right hand is -x). Hitters face the plate, pitcher toward +x.
 import { WINDUP, SWING_LEAD } from '/shared/physics.js';
 
-const LAYOUT = { pel: 3, hip: 1, yaw: 1, lean: 1, side: 1, hR: 3, hL: 3, fR: 3, fL: 3, pR: 1, pL: 1, tR: 1, tL: 1, head: 1, nod: 1, bat: 3, eR: 1, eL: 1 };
+const LAYOUT = { pel: 3, hip: 1, yaw: 1, lean: 1, side: 1, hR: 3, hL: 3, fR: 3, fL: 3, pR: 1, pL: 1, tR: 1, tL: 1, head: 1, nod: 1, bat: 3, eR: 1, eL: 1, one: 1 };
 export const AT = {}; let n = 0; for (const k in LAYOUT) { AT[k] = n; n += LAYOUT[k]; } export const SIZE = n;
-const BASE = { pel: [0, 0.935, 0], hip: 0, yaw: 0, lean: 0.05, side: 0, hR: [-0.27, 0.9, 0.1], hL: [0.27, 0.9, 0.1], fR: [-0.13, 0.065, 0], fL: [0.13, 0.065, 0.02], pR: 0, pL: 0, tR: -0.2, tL: 0.2, head: 0, nod: 0, bat: [0, -1, 0.2], eR: 0.15, eL: 0.15 };
+const BASE = { pel: [0, 0.935, 0], hip: 0, yaw: 0, lean: 0.05, side: 0, hR: [-0.27, 0.9, 0.1], hL: [0.27, 0.9, 0.1], fR: [-0.13, 0.065, 0], fL: [0.13, 0.065, 0.02], pR: 0, pL: 0, tR: -0.2, tL: 0.2, head: 0, nod: 0, bat: [0, -1, 0.2], eR: 0.15, eL: 0.15, one: 0 };
 const pose = (o, from = BASE) => { const a = new Float32Array(SIZE); for (const k in LAYOUT) [].concat(o[k] ?? from[k]).forEach((v, i) => { a[AT[k] + i] = v; }); return a; };
 export const mix = (a, b, k, out = new Float32Array(SIZE)) => { for (let i = 0; i < SIZE; i++) out[i] = a[i] + (b[i] - a[i]) * k; return out; };
 
@@ -51,23 +51,50 @@ export function throwAt(t, slot) {
 // ---- hitting ----
 const STANCE = { pel: [-0.05, 0.86, -0.03], hip: -0.1, yaw: -0.22, lean: 0.22, hR: [-0.26, 1.36, 0.24], hL: [-0.26, 1.36, 0.24], fR: [-0.35, 0.065, -0.02], fL: [0.31, 0.065, 0.02], tR: 0.05, tL: 0.4, head: 1.2, nod: 0.05, bat: [-0.22, 0.92, -0.26], eR: 0.8, eL: 0.35 };
 const STRIDE = { pel: [-0.02, 0.83, -0.02], hip: -0.2, yaw: -0.62, lean: 0.22, hR: [-0.36, 1.39, 0.17], hL: [-0.36, 1.39, 0.17], fL: [0.42, 0.065, 0.03], pL: 0, tL: 0.6, bat: [-0.3, 0.86, -0.42] };
-export const stance = pose(STANCE);
-export const loadAt = clip([ // 0 to 1: weight back, small leg lift, stride
-  [0, STANCE], [0.42, { pel: [-0.13, 0.86, -0.03], hip: -0.38, yaw: -0.58, hR: [-0.33, 1.4, 0.18], hL: [-0.33, 1.4, 0.18], fL: [0.24, 0.2, 0.05], pL: 0.35, bat: [-0.12, 0.92, -0.38] }], [0.62, { fL: [0.27, 0.19, 0.05] }], [1, STRIDE]]);
+// How each hitter waits, and how they get from there to the swing. Every stride lands in the same place, so any stance fits any swing.
+const both = (v) => ({ hR: v, hL: v });
+const STANCES = {
+  even: {},
+  open: { hip: 0.32, yaw: 0.0, fL: [0.33, 0.065, -0.24], tL: 0.95, fR: [-0.34, 0.065, 0.03], ...both([-0.28, 1.38, 0.2]), bat: [-0.12, 0.96, -0.24] },
+  closed: { hip: -0.42, yaw: -0.52, fL: [0.28, 0.065, 0.2], tL: 0.05, ...both([-0.32, 1.37, 0.16]), bat: [-0.3, 0.88, -0.36] },
+  crouch: { pel: [-0.05, 0.7, -0.08], lean: 0.42, ...both([-0.27, 1.13, 0.27]), bat: [-0.62, 0.68, -0.38], fR: [-0.4, 0.065, -0.02], fL: [0.38, 0.065, 0.02] },
+  tall: { pel: [-0.03, 0.925, -0.01], lean: 0.08, ...both([-0.27, 1.53, 0.18]), bat: [-0.06, 0.99, -0.06], fR: [-0.17, 0.065, -0.02], fL: [0.15, 0.065, 0.04], eR: 1 },
+  wide: { pel: [-0.03, 0.77, -0.03], lean: 0.24, ...both([-0.3, 1.27, 0.22]), bat: [-0.36, 0.86, -0.34], fR: [-0.43, 0.065, -0.02], fL: [0.42, 0.065, 0.03] },
+  kick: { pel: [-0.07, 0.89, -0.02], ...both([-0.27, 1.41, 0.22]), bat: [-0.16, 0.95, -0.2], fL: [0.25, 0.065, 0.03] },
+};
+const LIFT = {
+  tall: [[0.42, { pel: [-0.1, 0.9, -0.02], hip: -0.4, yaw: -0.6, ...both([-0.33, 1.52, 0.15]), fL: [0.14, 0.26, 0.06], pL: 0.4, bat: [-0.1, 0.94, -0.34] }], [0.62, { fL: [0.19, 0.22, 0.05] }]],
+  wide: [[0.45, { pel: [-0.09, 0.765, -0.03], hip: -0.3, yaw: -0.55, ...both([-0.36, 1.3, 0.17]), fL: [0.42, 0.085, 0.03], pL: 0.35, bat: [-0.3, 0.87, -0.42] }]],
+  crouch: [[0.42, { pel: [-0.12, 0.71, -0.06], hip: -0.36, yaw: -0.58, ...both([-0.34, 1.2, 0.2]), fL: [0.3, 0.17, 0.04], pL: 0.35, bat: [-0.46, 0.76, -0.46] }], [0.62, { fL: [0.34, 0.15, 0.04] }]],
+  kick: [[0.34, { pel: [-0.15, 0.885, -0.03], hip: -0.5, yaw: -0.62, lean: 0.16, ...both([-0.34, 1.43, 0.17]), fL: [-0.02, 0.5, 0.14], pL: 0.55, tL: 0.15, bat: [-0.1, 0.93, -0.36] }], [0.58, { pel: [-0.13, 0.875, -0.03], fL: [0.06, 0.46, 0.13] }], [0.82, { pel: [-0.06, 0.85, -0.02], fL: [0.32, 0.17, 0.06], pL: 0.1, tL: 0.5 }]],
+};
+const NORMAL_LIFT = [[0.42, { pel: [-0.13, 0.86, -0.03], hip: -0.38, yaw: -0.58, ...both([-0.33, 1.4, 0.18]), fL: [0.24, 0.2, 0.05], pL: 0.35, bat: [-0.12, 0.92, -0.38] }], [0.62, { fL: [0.27, 0.19, 0.05] }]];
+export const STANCE_POSE = {}, LOAD = {}; for (const k in STANCES) { const o = { ...STANCE, ...STANCES[k] }; STANCE_POSE[k] = pose(o); LOAD[k] = clip([[0, o], ...(LIFT[k] || NORMAL_LIFT), [1, { ...STRIDE, lean: 0.22, tR: 0.05, fR: STANCE.fR, eR: STANCE.eR }]]); }
+export const loadAt = (k, id) => (LOAD[id] || LOAD.even)(k); // 0 to 1: weight back, front foot up, stride
 const S = SWING_LEAD;
-const swingClip = clip([
+const SWING_KEYS = [
   [0, STRIDE],
-  [S * 0.4, { pel: [0, 0.82, -0.01], hip: 0.4, yaw: -0.25, lean: 0.2, hR: [-0.3, 1.24, 0.2], hL: [-0.3, 1.24, 0.2], fR: [-0.35, 0.09, 0], pR: 0.3, tR: 0.35, bat: [-0.75, 0.56, -0.36], head: 1.0, nod: 0.2 }],
-  [S * 0.72, { pel: [0.02, 0.82, 0], hip: 0.85, yaw: 0.3, hR: [-0.1, 1.07, 0.38], hL: [-0.1, 1.07, 0.38], pR: 0.6, tR: 0.7, bat: [-0.86, 0.02, 0.45], head: 0.6, eR: 0.35 }],
-  [S, { pel: [0.03, 0.83, 0], hip: 1.1, yaw: 0.72, lean: 0.14, hR: [0.09, 1.0, 0.46], hL: [0.09, 1.0, 0.46], fR: [-0.33, 0.12, 0.03], pR: 0.85, tR: 1.0, bat: [0.05, -0.12, 1], head: 0.25, nod: 0.4 }],
-  [S + 0.035, { hip: 1.25, yaw: 1.08, hR: [0.27, 1.05, 0.46], hL: [0.27, 1.05, 0.46], bat: [0.85, 0.02, 0.5] }],
-  [S + 0.08, { pel: [0.05, 0.85, 0], hip: 1.35, yaw: 1.4, lean: 0.04, hR: [0.4, 1.2, 0.3], hL: [0.4, 1.2, 0.3], bat: [0.75, 0.42, -0.5], head: 0.5, nod: 0.15, eL: 0.7 }],
-  [S + 0.16, { pel: [0.06, 0.87, 0], hip: 1.4, yaw: 1.68, lean: -0.06, hR: [0.34, 1.44, 0.08], hL: [0.34, 1.44, 0.08], fR: [-0.29, 0.14, 0.05], pR: 1.0, tR: 1.2, bat: [-0.05, 0.42, -0.9], head: 1.0, nod: -0.05, eL: 0.95 }],
-  [S + 0.3, { yaw: 1.76, hR: [0.29, 1.47, 0.02], hL: [0.29, 1.47, 0.02], bat: [-0.55, 0.02, -0.82], head: 1.3 }],
-  [S + 0.75, { yaw: 1.65, bat: [-0.5, -0.05, -0.85] }],
-]);
-export function swingAt(t, aim) { // bends the path so the barrel really passes through the aim point
-  const p = swingClip(t), w = Math.exp(-(((t - S) / 0.028) ** 2)), low = Math.max(0, 0.85 - aim[1]) * 0.28 * Math.exp(-(((t - S) / 0.12) ** 2)); p[AT.pel + 1] -= low; p[AT.hR + 1] -= low; p[AT.hL + 1] -= low;
+  [S * 0.4, { pel: [0, 0.82, -0.01], hip: 0.4, yaw: -0.25, lean: 0.2, ...both([-0.3, 1.24, 0.2]), fR: [-0.35, 0.09, 0], pR: 0.3, tR: 0.35, bat: [-0.75, 0.56, -0.36], head: 1.0, nod: 0.2 }],
+  [S * 0.72, { pel: [0.02, 0.82, 0], hip: 0.85, yaw: 0.3, ...both([-0.1, 1.07, 0.38]), pR: 0.6, tR: 0.7, bat: [-0.86, 0.02, 0.45], head: 0.6, eR: 0.35 }],
+  [S, { pel: [0.03, 0.83, 0], hip: 1.1, yaw: 0.72, lean: 0.14, ...both([0.09, 1.0, 0.46]), fR: [-0.33, 0.12, 0.03], pR: 0.85, tR: 1.0, bat: [0.05, -0.12, 1], head: 0.25, nod: 0.4 }],
+  [S + 0.035, { hip: 1.25, yaw: 1.08, ...both([0.27, 1.05, 0.46]), bat: [0.85, 0.02, 0.5] }],
+  [S + 0.08, { pel: [0.05, 0.85, 0], hip: 1.35, yaw: 1.4, lean: 0.04, ...both([0.4, 1.2, 0.3]), bat: [0.75, 0.42, -0.5], head: 0.5, nod: 0.15, eL: 0.7 }],
+  [S + 0.17, { pel: [0.06, 0.87, 0], hip: 1.4, yaw: 1.68, lean: -0.06, ...both([0.34, 1.44, 0.08]), fR: [-0.29, 0.14, 0.05], pR: 1.0, tR: 1.2, bat: [-0.05, 0.42, -0.9], head: 1.0, nod: -0.05, eL: 0.95 }],
+  [S + 0.34, { yaw: 1.78, ...both([0.29, 1.47, 0.02]), bat: [-0.55, 0.02, -0.82], head: 1.3 }],
+  [S + 0.95, { yaw: 1.62, bat: [-0.5, -0.05, -0.85] }],
+];
+// What each kind of swing does differently, by key number above.
+const SWINGS = {
+  level: {},
+  upper: { 1: { ...both([-0.3, 1.19, 0.2]), bat: [-0.76, 0.36, -0.46] }, 2: { ...both([-0.1, 1.03, 0.36]), bat: [-0.82, -0.3, 0.45], lean: 0.1 }, 3: { lean: 0.02 }, 4: { ...both([0.27, 1.13, 0.46]), bat: [0.78, 0.3, 0.5] }, 5: { ...both([0.38, 1.38, 0.3]), bat: [0.58, 0.68, -0.38], lean: -0.1 }, 6: { ...both([0.3, 1.6, 0.12]), bat: [-0.05, 0.62, -0.78], lean: -0.2, nod: -0.25 }, 7: { ...both([0.25, 1.62, 0.04]), bat: [-0.5, 0.25, -0.82] }, 8: { bat: [-0.46, 0.16, -0.86] } },
+  short: { 5: { yaw: 1.2, hip: 1.25, ...both([0.36, 1.13, 0.38]), bat: [0.93, 0.24, 0.0] }, 6: { yaw: 1.32, hip: 1.25, lean: 0.06, ...both([0.36, 1.2, 0.3]), bat: [0.66, 0.42, -0.6], pR: 0.75, head: 0.8 }, 7: { yaw: 1.36, ...both([0.34, 1.22, 0.26]), bat: [0.5, 0.42, -0.74], head: 1.0 }, 8: { yaw: 1.3, bat: [0.5, 0.4, -0.75] } },
+  big: { 1: { ...both([-0.33, 1.26, 0.16]), hip: 0.45 }, 5: { yaw: 1.52, hip: 1.45, pel: [0.06, 0.82, 0] }, 6: { yaw: 1.98, hip: 1.6, pel: [0.08, 0.72, 0], lean: -0.1, ...both([0.27, 1.3, -0.04]), fR: [-0.34, 0.14, 0.06], pR: 1.25, bat: [-0.42, 0.3, -0.85] }, 7: { yaw: 2.16, pel: [0.07, 0.6, 0], ...both([0.2, 1.2, -0.1]), fR: [-0.36, 0.14, 0.06], bat: [-0.8, 0.0, -0.5], head: 1.5 }, 8: { yaw: 2.05, pel: [0.07, 0.64, 0], bat: [-0.78, -0.08, -0.55] } },
+  slap: { 2: { pel: [0.05, 0.83, 0] }, 3: { pel: [0.1, 0.84, 0.01], lean: 0.18 }, 4: { pel: [0.13, 0.85, 0.01], ...both([0.33, 0.99, 0.44]), bat: [0.88, -0.22, 0.4] }, 5: { pel: [0.18, 0.86, 0.03], yaw: 1.25, lean: 0.2, ...both([0.48, 1.0, 0.28]), bat: [0.76, -0.46, -0.42], fR: [-0.22, 0.17, 0.12], eL: 0.4 }, 6: { pel: [0.27, 0.88, 0.05], yaw: 1.25, hip: 1.45, lean: 0.24, ...both([0.52, 0.98, 0.16]), bat: [0.42, -0.66, -0.62], fR: [0.1, 0.24, 0.24], pR: 0.8, eL: 0.4 }, 7: { pel: [0.42, 0.925, 0.07], yaw: 1.4, hip: 1.5, lean: 0.24, ...both([0.62, 0.96, 0.08]), bat: [0.3, -0.72, -0.62], fR: [0.62, 0.075, 0.22], pR: 0, tR: 1.4, fL: [0.42, 0.12, 0.03], pL: 0.7 }, 8: { pel: [0.55, 0.94, 0.08], yaw: 1.5, lean: 0.1, ...both([0.72, 0.98, 0.08]), fL: [0.36, 0.13, 0.03], pL: 0.8 } },
+  one: { 4: { hR: [0.27, 1.05, 0.46], one: 0 }, 5: { hL: [0.44, 1.26, 0.28], hR: [0.3, 1.18, 0.4], bat: [0.7, 0.52, -0.48], one: 0.55 }, 6: { hL: [0.5, 1.6, 0.0], hR: [0.06, 1.12, 0.42], bat: [0.12, 0.72, -0.7], one: 1, eR: 0.2, eL: 0.5 }, 7: { hL: [0.46, 1.68, -0.12], hR: [-0.02, 1.02, 0.4], bat: [-0.32, 0.5, -0.8], eL: 0.5 }, 8: { hL: [0.45, 1.6, -0.12], hR: [-0.04, 0.98, 0.36], bat: [-0.3, 0.34, -0.88] } },
+};
+const SWING = {}; for (const k in SWINGS) SWING[k] = clip(SWING_KEYS.map(([t, o], i) => [t, { ...o, ...SWINGS[k][i] }]));
+export function swingAt(t, aim, id) { // bends the path so the barrel really passes through the aim point
+  const p = Float32Array.from((SWING[id] || SWING.level)(t)), w = Math.exp(-(((t - S) / 0.028) ** 2)), low = Math.max(0, 0.85 - aim[1]) * 0.28 * Math.exp(-(((t - S) / 0.12) ** 2)); p[AT.pel + 1] -= low; p[AT.hR + 1] -= low; p[AT.hL + 1] -= low;
   const d = [0, 1, 2].map((i) => aim[i] - p[AT.hR + i]), l = Math.hypot(...d) || 1; for (let i = 0; i < 3; i++) p[AT.bat + i] += (d[i] / l - p[AT.bat + i]) * w; return p;
 }
 

@@ -4,10 +4,15 @@ import { WebSocket } from '../server/vendor/ws/wrapper.mjs';
 import { createGame } from '../server/index.js';
 import { Room } from '../server/room.js';
 import { makeBot } from '../server/bot.js';
-import { cleanProfile, BONUS_POINTS, PITCHES, MIXES, MAPS, statsFor, PITCHER_TYPES } from '../shared/data.js';
+import { cleanProfile, styleMods, BONUS_POINTS, PITCHES, MIXES, MAPS, statsFor, PITCHER_TYPES } from '../shared/data.js';
 import { WEATHER, BALLS, GRAVITY, AIR, SHAPES, DEFAULT_PARK, cleanPark, parkFor } from '../shared/parks.js';
 import { advance, walk, buildPitch, pitchPos, resolveSwing, SWING_LEAD } from '../shared/physics.js';
 
+test("stances and swings: only known ones, and the ring and power follow the choice", () => {
+  const p = cleanProfile({ hitter: { stance: "constructor", swing: "__proto__" } }).hitter; assert.equal(p.stance, "even"); assert.equal(p.swing, "level");
+  const q = cleanProfile({ hitter: { stance: "kick", swing: "slap" } }).hitter; assert.equal(q.stance, "kick"); assert.equal(q.swing, "slap");
+  assert.deepEqual(styleMods(p, [0.2, 0.6]), { window: 1, reach: 1, ev: 1, loft: 0, speed: 0 }); assert.ok(styleMods({ stance: "open", swing: "level" }, [0.2, 0.8]).reach > 1); assert.ok(styleMods({ stance: "open", swing: "level" }, [-0.2, 0.8]).reach < 1); assert.equal(styleMods({ stance: "open", swing: "level" }).reach, 1);
+});
 test('hostile profiles are rebuilt from safe values', () => {
   const p = cleanProfile({ name: '<img src=x onerror=1>'.repeat(9), look: { body: '__proto__', skin: 'url(x)', number: 1e9 }, pitcher: { type: 'constructor', bonus: { velocity: 99, control: 99 }, pitches: ['four', 'four', 'nope'] }, hitter: null });
   assert.ok(p.name.length <= 14 && !/[<>]/.test(p.name));

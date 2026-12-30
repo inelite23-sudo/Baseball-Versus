@@ -1,5 +1,5 @@
 import { WEATHER, BALLS, TIMES, CROWDS, FILLS, DEFAULT_SETTINGS, cleanPark, parkFor } from '../shared/parks.js';
-import { MAPS, TEMPOS, INNINGS, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, cleanProfile } from '../shared/data.js';
+import { MAPS, TEMPOS, INNINGS, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, styleMods, cleanProfile } from '../shared/data.js';
 import { hitterMods, pitcherMods, situation } from '../shared/traits.js';
 import { Brawl } from './brawl.js';
 import { buildPitch, resolveSwing, simulateHit, resolvePlay, advance, walk, isStrike, isPainted, homeToFirst, WINDUP } from '../shared/physics.js';
@@ -173,11 +173,11 @@ export class Room {
     if (swing && swing.t > pitch.T + 0.12) swing = null;
     this.cancel(this.flight); this.phase = 'result';
     const hp = this.seats[bat].profile, stats = statsFor(HITTER_TYPES, hp.hitter, hp.look.build), base = TEMPOS[this.settings.tempo], inSide = hp.look.bats === 'L' ? 1 : -1;
-    const ctx = { ...g.ctx, inside: pitch.target[0] * inSide, y: pitch.target[1], mph: pitch.mph }, hm = hitterMods(HITTER_TYPES[hp.hitter.type], hp.hitter.perk, ctx, { sig: g.sigH });
+    const ctx = { ...g.ctx, inside: pitch.target[0] * inSide, y: pitch.target[1], mph: pitch.mph }, hm = hitterMods(HITTER_TYPES[hp.hitter.type], hp.hitter.perk, ctx, { sig: g.sigH }), form = styleMods(hp.hitter, [ctx.inside, ctx.y]);
     // seeing the same pitch again and again makes it easier to time; a big change of speed makes it harder
     const read = (1 + 0.05 * Math.min(4, Math.max(0, g.streak - 2))) * (g.offspeed ? 0.95 : 1), daze = g.dazed[bat] > 0 ? 0.88 : 1; if (g.dazed[bat] > 0) g.dazed[bat]--;
     const paint = isPainted(pitch.target); // a pitch on the black is hard to square up
-    const ease = { ...base, window: (pitch.perfect ? 0.86 : 1) * base.window * hm.window * g.pm.window * read * daze * (g.sigP === 'closer' ? 0.68 : 1), reach: (paint ? 0.87 : 1) * (pitch.perfect ? 0.95 : 1) * base.reach * map.reach * hm.reach * g.pm.reach * (g.sigP === 'intimidator' ? 0.75 : 1) * (g.sigH === 'slicer' ? 1.4 : 1) }; stats.speed = Math.min(12, stats.speed + hm.speed);
+    const ease = { ...base, window: (pitch.perfect ? 0.86 : 1) * base.window * hm.window * form.window * g.pm.window * read * daze * (g.sigP === 'closer' ? 0.68 : 1), reach: (paint ? 0.87 : 1) * (pitch.perfect ? 0.95 : 1) * base.reach * map.reach * hm.reach * form.reach * g.pm.reach * (g.sigP === 'intimidator' ? 0.75 : 1) * (g.sigH === 'slicer' ? 1.4 : 1) }; stats.speed = Math.min(12, stats.speed + hm.speed + form.speed);
     const out = { type: 'result', id: g.pitchId, swing, target: pitch.target, notes: { hit: hm.on, bad: hm.off, pitch: g.pm.on }, speed: stats.speed, paint, perfect: pitch.perfect };
     let ms = 1500; const strike = isStrike(pitch.target, pitch.laser ? 0.055 : 0);
     const endBatter = () => { g.balls = 0; g.strikes = 0; g.last = null; g.streak = 0; };
@@ -191,7 +191,7 @@ export class Room {
         const w = walk(g.bases); g.bases = w.bases; out.moves = w.moves; this.score(bat, w.runs); g.stats[bat].bb++; out.runs = w.runs; ms = 2600; endBatter();
       }
     } else {
-      const hit = resolveSwing({ pitch, ...swing, stats, bats: hp.look.bats, sig: g.sigH, ease, ev: hm.ev * map.ev * (paint ? 0.93 : 1), loft: g.pm.loft - (g.sigP === 'groundskeeper' ? 24 : 0) }, this.rng);
+      const hit = resolveSwing({ pitch, ...swing, stats, bats: hp.look.bats, sig: g.sigH, ease, ev: hm.ev * form.ev * map.ev * (paint ? 0.93 : 1), loft: form.loft + g.pm.loft - (g.sigP === 'groundskeeper' ? 24 : 0) }, this.rng);
       out.timing = hit.timing; out.dt = hit.dt; out.read = { tn: hit.tn, at: hit.at, touch: hit.touch, pp: hit.pp, la: hit.contact ? Math.round(hit.la) : null, ev: hit.contact ? Math.round(hit.ev * 2.237) : null }; if (hit.pp) { g.stats[bat].pp++; this.gain(bat, 10); }
       if (!hit.contact) { out.kind = 'miss'; this.gain(P, 11); if (++g.strikes >= 3) strikeOut(); }
       else {

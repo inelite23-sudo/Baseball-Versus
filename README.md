@@ -33,7 +33,7 @@ On a phone or tablet the game switches to touch: drag anywhere to aim, then use 
 
 ## Stadiums
 
-Thirteen parks, five of them down to earth with day, sunset and night. The host also picks the weather, the ball, who is in the crowd and how full the seats are. *Stadium builder* on the main menu makes custom ones; they are saved in your browser and sent to your opponent when you play.
+Thirteen parks, five of them down to earth with day, sunset and night. The host also picks the weather, the ball, who is in the crowd and how full the seats are. In the locker room each player picks a batting stance and a swing type (`STANCES` and `SWINGS` in `shared/data.js`), each with a small upside and a small cost. *Stadium builder* on the main menu makes custom ones; they are saved in your browser and sent to your opponent when you play.
 
 ## House rules
 

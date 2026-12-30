@@ -24,13 +24,13 @@ let profile; try { profile = D.cleanProfile(JSON.parse(localStorage.getItem('bv-
 const saveProfile = () => { localStorage.setItem('bv-profile', JSON.stringify(profile)); send({ type: 'profile', profile }); };
 
 // ---------- connection ----------
-let ws, queue = [], rtt = 0, wantClosed = false, retry = 0;
+let ws, heard = 0, queue = [], rtt = 0, wantClosed = false, retry = 0;
 const session = { get: () => { try { return JSON.parse(sessionStorage.getItem('bv-session')); } catch { return null; } }, set: (s) => (s ? sessionStorage.setItem('bv-session', JSON.stringify(s)) : sessionStorage.removeItem('bv-session')) };
 function send(m) { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else if (['create', 'join', 'quick', 'solo', 'tourney'].includes(m.type)) { queue = [m]; connect(); } }
 function connect() {
   if (ws && ws.readyState < 2) return; ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => { retry = 0; const s = session.get(); if (s && !queue.length) ws.send(JSON.stringify({ type: 'rejoin', ...s })); queue.forEach((m) => ws.send(JSON.stringify(m))); queue = []; ping(); };
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); on[m.type]?.(m); };
+  ws.onmessage = (e) => { heard = performance.now(); const m = JSON.parse(e.data); on[m.type]?.(m); };
   ws.onclose = (e) => { if (e.code === 4000) return toast('This match was opened in another tab.'); if (session.get() || queue.length) { if (retry++ < 14) { toast('Connection lost. Reconnecting…'); setTimeout(connect, Math.min(4000, 400 * retry)); } else { session.set(null); toast('Could not reach the game server.'); home(); } } };
 }
 function ping() { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'ping', t: performance.now(), rtt })); }
@@ -158,6 +158,7 @@ function help() {
     h('dt', {}, 'Signature'), h('dd', {}, 'Strikes, hits and good takes charge your meter. When it is full, ' + (t ? 'tap it' : 'press Q') + ' to arm your archetype’s special for the next pitch.'),
     h('dt', {}, 'Stadiums, weather, balls and crowds'), h('dd', {}, 'The host picks them all before the match. The crowd is just for show. The others change how the game plays: wind and thin air carry fly balls, rain makes pitches wild, fog hides the ball, a softball is easier to hit. The flag in centre field shows the wind. Design up to eight stadiums of your own in the Stadium builder.'),
     h('dt', {}, 'Tournaments'), h('dd', {}, 'Two to eight people join with one code and the host starts it. The draw is random. Lose once and you are out. With an odd number, some players skip a round. While you wait you can watch any live match.'),
+    h('dt', {}, 'Stance and swing'), h('dd', {}, 'Pick how you stand and how you swing in the locker room. Each one gives a little and costs a little. Your opponent can see your stance, so they may pitch around it.'),
     h('dt', {}, 'Traits'), h('dd', {}, 'Every type has a strength that switches on in the right moment, and you pick one more in the locker room. Active ones glow at the top of the screen.'),
     h('dt', {}, 'Hit by a pitch'), h('dd', {}, 'You can take your base or charge the mound. Jabs stop haymakers, blocks stop jabs, haymakers break blocks.'),
     h('dt', {}, 'Fielding'), h('dd', {}, 'Fielders and runners play on their own. You only ever control the pitcher or the hitter.')), h('div.acts', {}, h('button.btn.go', { onclick: closeModal }, 'Got it')));
@@ -188,7 +189,7 @@ function pitchTab(set) {
 let tab = 'look';
 function locker(t = tab) {
   tab = t; const top = ui.querySelector('.scroll')?.scrollTop || 0, same = screen === 'locker' && ui.dataset.tab === t; screen = 'locker'; ui.dataset.tab = t;
-  engine.setMode('locker'); engine.showcase(profile.look, ['pitcher', 'pitches', 'look'].includes(t) ? 'pitcher' : t === 'dance' ? 'dance' : 'hitter', profile.name, profile.pitcher.slot); if (engine.show) engine.show.dance = profile.look.dance;
+  engine.setMode('locker'); engine.showcase(profile.look, ['pitcher', 'pitches', 'look'].includes(t) ? 'pitcher' : t === 'dance' ? 'dance' : 'hitter', profile.name, profile.pitcher.slot, profile.hitter); if (engine.show) engine.show.dance = profile.look.dance;
   const L = profile.look, set = (f) => () => { f(); profile = D.cleanProfile(profile); saveProfile(); sfx.pick(); locker(); };
   const sw = (list, key, label) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, list.map((c) => h('button.sw', { css: { '--c': c }, ...pressed(L[key] === c), 'aria-label': `${label} ${c}`, onclick: set(() => (L[key] = c)) }))));
   const chips = (set_, key, label) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, Object.entries(set_).map(([id, o]) => h('button.btn' + (L[key] === id ? '.on' : ''), { ...pressed(L[key] === id), onclick: set(() => (L[key] = id)) }, o.name))));
@@ -205,11 +206,12 @@ function locker(t = tab) {
     h('div.two', {}, chips({ R: { name: 'Right' }, L: { name: 'Left' } }, 'throws', 'Throws'), chips({ R: { name: 'Right' }, L: { name: 'Left' } }, 'bats', 'Bats')),
   ] : t === 'pitcher' ? [...part('pitcher', D.PITCHER_TYPES, D.P_STATS, T.PITCHER_TRAITS, T.PITCHER_PERKS), pickOne('Arm angle', D.SLOTS, profile.pitcher.slot, (id) => (profile.pitcher.slot = id), true)]
     : t === 'pitches' ? pitchTab(set)
+    : t === 'swing' ? [h('p.dim', {}, 'Mix any stance with any swing. Each has a small upside and a small cost.'), pickOne('Batting stance', D.STANCES, profile.hitter.stance, (id) => (profile.hitter.stance = id), true), pickOne('Swing type', D.SWINGS, profile.hitter.swing, (id) => (profile.hitter.swing = id), true)]
     : t === 'dance' ? [h('p.dim', {}, 'Your home run celebration. Your teammates on base will join in.'), h('div.types', {}, Object.entries(D.CELEBRATIONS).map(([id, o]) => h('button.card', { ...pressed(L.dance === id), onclick: set(() => (L.dance = id)) }, h('b', {}, o.name))))]
     : part('hitter', D.HITTER_TYPES, D.H_STATS, T.HITTER_TRAITS, T.HITTER_PERKS);
-  ui.replaceChildren(h('main.locker', {}, h('header', {}, h('h2', {}, 'Locker room'), h('button.btn.go', { onclick: () => { if (table()) { engine.clearCast(); engine.setPark(table().settings); engine.setMode('tour'); showTable(); } else home(); } }, 'Done')),
-    h('div.tabs', { role: 'tablist' }, [['look', 'Look'], ['pitcher', 'Pitcher'], ['pitches', 'Pitches'], ['hitter', 'Hitter'], ['dance', 'Celebration']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(t === id), onclick: () => locker(id) }, n))), h('div.scroll', {}, body)));
-  if (same) ui.querySelector('.scroll').scrollTop = top;
+  ui.replaceChildren(h('main.locker' + (['look', 'swing', 'dance'].includes(t) ? '.seen' : ''), {}, h('header', {}, h('h2', {}, 'Locker room'), h('button.btn.go', { onclick: () => { engine.setShift(); if (table()) { engine.clearCast(); engine.setPark(table().settings); engine.setMode('tour'); showTable(); } else home(); } }, 'Done')),
+    h('div.tabs', { role: 'tablist' }, [['look', 'Look'], ['pitcher', 'Pitcher'], ['pitches', 'Pitches'], ['hitter', 'Hitter'], ['swing', 'Swing'], ['dance', 'Celebration']].map(([id, n]) => h('button', { role: 'tab', 'aria-selected': String(t === id), onclick: () => locker(id) }, n))), h('div.scroll', {}, body)));
+  if (same) ui.querySelector('.scroll').scrollTop = top; const r = ui.querySelector('.locker').getBoundingClientRect(), on = ui.querySelector('.tabs [aria-selected=true]'), bar = on.parentElement; engine.setShift(r.top <= 0 && innerHeight < 520 ? r.right / innerWidth / 2 : 0, r.top > 0 ? (r.top / innerHeight - 1) / 2 : 0); bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
 }
 // ---------- stadium builder ----------
 let parks = []; try { parks = JSON.parse(localStorage.getItem('bv-parks')).filter((p) => p?.name).slice(0, 8).map(K.cleanPark); } catch { parks = []; }
@@ -372,8 +374,17 @@ function updateAim() { if (touch() || !G || !['await', 'flight'].includes(G.phas
 // ---------- overlay: zone, reticles, marks ----------
 const cx = over.getContext('2d');
 function sizeOver() { const p = Math.min(devicePixelRatio || 1, 2); over.width = innerWidth * p; over.height = innerHeight * p; cx.setTransform(p, 0, 0, p, 0, 0); } addEventListener('resize', sizeOver); sizeOver();
+// An iPhone reports its new size a moment after it has been turned.
+for (const [on, ev] of [[window, 'orientationchange'], [window, 'pageshow'], [window.visualViewport, 'resize']]) on?.addEventListener(ev, () => { for (const ms of [60, 350]) setTimeout(() => { if (view.dataset.s !== `${innerWidth}x${innerHeight}`) { view.dataset.s = `${innerWidth}x${innerHeight}`; scrollTo(0, 0); dispatchEvent(new Event('resize')); } }, ms); });
+// no pinch or double-tap zoom in the middle of an at-bat
+for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+// keep the screen on while a match is being played
+let awake = null; const stayAwake = async () => { const want = !!G && document.visibilityState === 'visible'; if (want && !awake && navigator.wakeLock) { try { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); } catch { awake = null; } } else if (!want && awake) { awake.release().catch(() => {}); awake = null; } }; setInterval(stayAwake, 4000);
+// Coming back from another app: a phone may have dropped the line without saying so.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; stayAwake(); lastT = performance.now(); if (!session.get() || !ws) return; if (ws.readyState > 1) return connect(); const was = heard; ping(); setTimeout(() => { if (heard === was && ws?.readyState === 1 && document.visibilityState === 'visible') { ws.onclose = null; ws.close(); ws = null; connect(); } }, 2500); });
+let inked = false;
 function drawOver(now) {
-  cx.clearRect(0, 0, innerWidth, innerHeight); if (!G || !['await', 'sent', 'flight', 'result'].includes(G.phase) || engine.mode === 'play' || engine.mode === 'tour') return;
+  if (inked) cx.clearRect(0, 0, innerWidth, innerHeight); inked = false; if (!G || !['await', 'sent', 'flight', 'result'].includes(G.phase) || engine.mode === 'play' || engine.mode === 'tour') return; inked = true;
   const P = pitching(), S = (x, y) => engine.toScreen(x, y), [x0, y0] = S(-ZONE.x, ZONE.y1), [x1, y1] = S(ZONE.x, ZONE.y0), unit = Math.abs(x1 - x0) / (ZONE.x * 2), pt = engine.pitchT(), pk = G.pitch;
   cx.lineWidth = 2; cx.strokeStyle = 'rgba(246,236,216,.75)'; cx.strokeRect(Math.min(x0, x1), y0, Math.abs(x1 - x0), y1 - y0); cx.strokeStyle = 'rgba(246,236,216,.16)'; cx.lineWidth = 1; cx.beginPath(); for (const k of [1 / 3, 2 / 3]) { cx.moveTo(x0 + (x1 - x0) * k, y0); cx.lineTo(x0 + (x1 - x0) * k, y1); cx.moveTo(x0, y0 + (y1 - y0) * k); cx.lineTo(x1, y0 + (y1 - y0) * k); } cx.stroke();
   for (const m of G.marks) { const [a, b] = S(m.x, m.y); cx.globalAlpha = 0.6; cx.fillStyle = m.color; cx.beginPath(); cx.arc(a, b, unit * 0.036, 0, 7); cx.fill(); cx.globalAlpha = 1; }
@@ -389,7 +400,7 @@ function drawOver(now) {
   }
   if (P && G.locked && now - G.locked.at < 1.4 && G.phase !== 'await') drawRelease(G.locked.acc, G.locked);
   if (!P && !G.watch && ['await', 'flight', 'result'].includes(G.phase)) {
-    const st = D.statsFor(D.HITTER_TYPES, prof.hitter, prof.look.build), ez = D.TEMPOS[G.settings.tempo], hm = T.hitterMods(D.HITTER_TYPES[prof.hitter.type], prof.hitter.perk, T.situation(G.state, G.players, G.settings.innings), { sure: true, sig: pk?.sigH }), grow = K.parkFor(G.settings).reach * hm.reach * (pk?.sigH === 'slicer' ? 1.4 : 1) * (pk?.sigP === 'intimidator' ? 0.75 : 1), r = swingRadius(st, false, ez) * unit * grow, q = swingRadius(st, true, ez) * unit * grow; cx.lineWidth = 8; cx.strokeStyle = 'rgba(20,17,31,.55)'; cx.beginPath(); cx.ellipse(ax, ay, r * 1.45, r, 0, 0, 7); cx.stroke(); cx.lineWidth = 4; cx.strokeStyle = G.swung ? '#ffc44d' : prof.look.glow; cx.stroke(); cx.lineWidth = 1.5; cx.globalAlpha = 0.55; cx.beginPath(); cx.ellipse(ax, ay, q * 1.45, q, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ax, ay, 3, 0, 7); cx.fill();
+    const st = D.statsFor(D.HITTER_TYPES, prof.hitter, prof.look.build), ez = D.TEMPOS[G.settings.tempo], hm = T.hitterMods(D.HITTER_TYPES[prof.hitter.type], prof.hitter.perk, T.situation(G.state, G.players, G.settings.innings), { sure: true, sig: pk?.sigH }), grow = K.parkFor(G.settings).reach * hm.reach * D.styleMods(prof.hitter).reach * (pk?.sigH === 'slicer' ? 1.4 : 1) * (pk?.sigP === 'intimidator' ? 0.75 : 1), r = swingRadius(st, false, ez) * unit * grow, q = swingRadius(st, true, ez) * unit * grow; cx.lineWidth = 8; cx.strokeStyle = 'rgba(20,17,31,.55)'; cx.beginPath(); cx.ellipse(ax, ay, r * 1.45, r, 0, 0, 7); cx.stroke(); cx.lineWidth = 4; cx.strokeStyle = G.swung ? '#ffc44d' : prof.look.glow; cx.stroke(); cx.lineWidth = 1.5; cx.globalAlpha = 0.55; cx.beginPath(); cx.ellipse(ax, ay, q * 1.45, q, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ax, ay, 3, 0, 7); cx.fill();
     if (pk && G.phase === 'flight') { const [tx, ty] = pk.pitch.target, left = pk.pitch.T - SWING_LEAD - pt;
       if (pk.sigH === 'oracle') { if (pt > 0) { const [a, b] = S(tx, ty); cx.strokeStyle = '#ffc44d'; cx.lineWidth = 3; cx.setLineDash([6, 5]); cx.beginPath(); cx.arc(a, b, unit * 0.075, 0, 7); cx.stroke(); cx.setLineDash([]); } } // the Oracle's signature sees the exact spot
       else if (ez.hint && pt < 0.12) { // one ninth or one row of the zone lights up through the windup and is gone as the ball leaves the hand; a ball off the plate lights the nearest one
@@ -411,7 +422,7 @@ function drawRelease(m, done) {
 // ---------- loop ----------
 let lastT = performance.now();
 function frame(n) {
-  requestAnimationFrame(frame); const dt = (n - lastT) / 1000; lastT = n; engine.frame(dt); updateAim(); drawOver(performance.now() / 1000);
+  requestAnimationFrame(frame); const ms = n - lastT, dt = ms / 1000; lastT = n; engine.steady(ms, !G || ['await', 'over', 'switch'].includes(G.phase)); engine.tick = n / 1000; engine.frame(dt); updateAim(); drawOver(n / 1000); engine.tick = null;
   if (G && !hud.hidden) { if (G.phase === 'await' && pitching()) renderTraits(); if (H.bell && G.bell) H.bell.textContent = String(Math.max(0, Math.ceil((G.bell - performance.now()) / 1000)));
     const left = Math.ceil((G.deadline - performance.now()) / 1000); H.clock.textContent = G.phase === 'await' && left <= 10 && left >= 0 ? `:${String(left).padStart(2, '0')}` : ''; }
 }

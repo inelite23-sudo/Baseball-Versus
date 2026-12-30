@@ -185,6 +185,32 @@ export const CELEBRATIONS = {
   moonwalk: { name: 'Moonwalk' }, robot: { name: 'Robot' }, worm: { name: 'The Worm' }, guitar: { name: 'Air Guitar' }, floss: { name: 'Floss' }, chicken: { name: 'Chicken Dance' }, disco: { name: 'Disco Fever' }, rocket: { name: 'Rocket Launch' }, flex: { name: 'Muscle Show' }, helicopter: { name: 'Helicopter' },
 };
 
+// How a hitter stands and swings. Each one gives a little and takes a little. window: timing, reach: ring size, ev: how hard the ball leaves,
+// loft: degrees up or down, in / away / high / low: ring size for pitches in that spot, speed: running.
+export const STANCES = {
+  even: { name: 'Classic', blurb: 'Balanced. No strengths, no weaknesses.' },
+  open: { name: 'Open', blurb: 'Front foot pulled back. Bigger ring on inside pitches, smaller outside.', in: 1.09, away: 0.92 },
+  closed: { name: 'Closed', blurb: 'Front foot toward the plate. Bigger ring on outside pitches, smaller inside.', in: 0.92, away: 1.09 },
+  crouch: { name: 'Crouch', blurb: 'Low to the ground. Bigger ring on low pitches, smaller on high ones.', low: 1.09, high: 0.92 },
+  tall: { name: 'Upright', blurb: 'Standing tall. Bigger ring on high pitches, smaller on low ones.', low: 0.92, high: 1.09 },
+  wide: { name: 'No stride', blurb: 'Wide and quiet. Easier timing, a little less power.', window: 1.09, ev: 0.99 },
+  kick: { name: 'Leg kick', blurb: 'A big front leg kick. More power, harder timing.', window: 0.92, ev: 1.008 },
+};
+export const SWINGS = {
+  level: { name: 'Level', blurb: 'Straight through the ball. No strengths, no weaknesses.' },
+  upper: { name: 'Uppercut', blurb: 'Lifts the ball for more flies and homers. Smaller ring.', loft: 4, reach: 0.92, ev: 0.985 },
+  short: { name: 'Contact', blurb: 'Short and quick. Easier timing and a bigger ring, less power.', window: 1.09, reach: 1.07, ev: 0.984 },
+  big: { name: 'All out', blurb: 'Everything you have, down to one knee. More power, harder timing.', window: 0.9, reach: 0.98, ev: 1.016 },
+  slap: { name: 'Slap and run', blurb: 'Hits it on the ground already running. Easier timing, a bigger ring and quicker legs, but few homers.', loft: -4, window: 1.14, reach: 1.08, speed: 3 },
+  one: { name: 'One-hand finish', blurb: 'The top hand lets go. Reaches outside pitches, weaker inside.', away: 1.08, in: 0.93 },
+};
+// at: [how far inside, height] of the pitch, once it is known
+export function styleMods(h, at) {
+  const out = { window: 1, reach: 1, ev: 1, loft: 0, speed: 0 };
+  for (const o of [STANCES[h.stance], SWINGS[h.swing]]) { if (!o) continue; out.window *= o.window || 1; out.reach *= o.reach || 1; out.ev *= o.ev || 1; out.loft += o.loft || 0; out.speed += o.speed || 0; if (at) out.reach *= ((at[0] > 0.08 && o.in) || (at[0] < -0.08 && o.away) || 1) * ((at[1] > 0.95 && o.high) || (at[1] < 0.75 && o.low) || 1); }
+  return out;
+}
+
 export const BODIES = {
   human: { name: 'Human' }, android: { name: 'Android' }, crystal: { name: 'Crystalline' }, void: { name: 'Voidborn' },
 };
@@ -197,7 +223,7 @@ export const DEFAULT_PROFILE = {
   name: 'Rookie',
   look: { build: 'balanced', dance: 'moonwalk', body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: COLORS[0], secondary: COLORS[8], glow: '#58e0ff', number: 23, throws: 'R', bats: 'R' },
   pitcher: { type: 'flamethrower', perk: 'first', slot: 'three', bonus: { velocity: 0, control: 3, movement: 2, stamina: 1 }, pitches: ['four', 'slider', 'curve', 'change', 'sinker'] },
-  hitter: { type: 'sharpshooter', perk: 'clutch', bonus: { contact: 1, power: 3, speed: 1, eye: 1 } },
+  hitter: { type: 'sharpshooter', perk: 'clutch', stance: 'even', swing: 'level', bonus: { contact: 1, power: 3, speed: 1, eye: 1 } },
 };
 
 export function statsFor(types, part, build) {
@@ -224,6 +250,8 @@ export function cleanProfile(p) {
   const pitcher = cleanPart(PITCHER_TYPES, PITCHER_PERKS, p?.pitcher, d.pitcher);
   pitcher.slot = own(SLOTS, p?.pitcher?.slot) ? p.pitcher.slot : d.pitcher.slot;
   Object.assign(pitcher, cleanMix(p?.pitcher, d.pitcher.pitches));
+  const hitter = cleanPart(HITTER_TYPES, HITTER_PERKS, p?.hitter, d.hitter);
+  hitter.stance = own(STANCES, p?.hitter?.stance) ? p.hitter.stance : d.hitter.stance; hitter.swing = own(SWINGS, p?.hitter?.swing) ? p.hitter.swing : d.hitter.swing;
   return {
     name,
     look: {
@@ -235,6 +263,6 @@ export function cleanProfile(p) {
       number: Math.max(0, Math.min(99, Math.floor(Number(l.number ?? d.look.number)) || 0)),
       throws: l.throws === 'L' ? 'L' : 'R', bats: l.bats === 'L' ? 'L' : 'R',
     },
-    pitcher, hitter: cleanPart(HITTER_TYPES, HITTER_PERKS, p?.hitter, d.hitter),
+    pitcher, hitter,
   };
 }

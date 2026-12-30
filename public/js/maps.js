@@ -130,12 +130,12 @@ function buildPark(map, th, scene, tick) {
   }
   const cheer = { value: 0.15 }, tt = { value: 0 }, fur = petMaterial(cheer, tt), cast = CROWD[th.crowd], kinds = spots.map(() => Math.floor(rnd() * cast.length)), lights = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.035, 0.34, 2, 5), new THREE.MeshBasicMaterial(), spots.length); let nl = 0;
   lights.material.onBeforeCompile = (s) => { s.uniforms.cheer = cheer; s.uniforms.tt = tt; s.vertexShader = 'uniform float cheer,tt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat pz=instanceMatrix[3].x*3.1+instanceMatrix[3].z*1.7;transformed.y+=abs(sin(tt*(5.+fract(pz)*3.)+pz))*cheer*.55;'); };
-  const M = new THREE.Matrix4(), gc = th.fanLights.map((h) => C(h).multiplyScalar(2)), pets = cast.map(([make], k) => new THREE.InstancedMesh(make(th.fans[k % th.fans.length]), fur, kinds.filter((x) => x === k).length)), at = cast.map(() => 0);
+  const M = new THREE.Matrix4(), gc = th.fanLights.map((h) => C(h).multiplyScalar(2)), part = (s) => (s[3] < 0 ? 0 : 3) + (Math.abs(s[3]) > 2.3 ? 2 : Math.abs(s[3]) > 1.4 ? 1 : 0), pets = cast.flatMap(([make], k) => { const g = make(th.fans[k % th.fans.length]); return [0, 1, 2, 3, 4, 5].map((q) => new THREE.InstancedMesh(g, fur, spots.filter((s, i) => kinds[i] === k && part(s) === q).length)); }), at = pets.map(() => 0); // six sections of the stands, so the ones behind the camera are skipped
   spots.forEach((s, i) => {
-    const k = kinds[i], n = at[k]++, z = rr(0.88, 1.12), coat = cast[k][1]; M.makeRotationY(Math.atan2(-s[0], -14 - s[2]) + rr(-0.25, 0.25)).scale(new THREE.Vector3(z, z, z)).setPosition(s[0], s[1] - 0.42, s[2]); pets[k].setMatrixAt(n, M); pets[k].setColorAt(n, C(coat[Math.floor(rnd() * coat.length)]).multiplyScalar(rr(0.85, 1.05)));
+    const k = kinds[i], w = k * 6 + part(s), n = at[w]++, z = rr(0.88, 1.12), coat = cast[k][1]; M.makeRotationY(Math.atan2(-s[0], -14 - s[2]) + rr(-0.25, 0.25)).scale(new THREE.Vector3(z, z, z)).setPosition(s[0], s[1] - 0.42, s[2]); pets[w].setMatrixAt(n, M); pets[w].setColorAt(n, C(coat[Math.floor(rnd() * coat.length)]).multiplyScalar(rr(0.85, 1.05)));
     if (rnd() < 0.16) { M.makeRotationZ(rr(-0.5, 0.5)).setPosition(s[0] + Math.cos(s[3]) * 0.4, s[1] + 0.5, s[2] + Math.sin(s[3]) * 0.4); lights.setMatrixAt(nl, M); lights.setColorAt(nl++, gc[Math.floor(rnd() * gc.length)]); }
   });
-  lights.count = nl; if (spots.length) g.add(...pets, lights);
+  lights.count = nl; if (spots.length) g.add(...pets.filter((p) => p.count), lights);
   tick.push((t, dt) => { tt.value = t; cheer.value += (0.12 - cheer.value) * Math.min(1, dt * 0.5); });
   if (decks > 1) upperDeck(map, th, g, wm, trim, seat, cheer, tt);
   if (th.real || map.custom) extras(map, th, g, wm, trim);
@@ -235,7 +235,7 @@ export function planet(scene, tick, { pos, r, frag, sun = [0.6, 0.5, 0.5], rim =
 export function lights(scene, { hemi, ground, hi = 1, sun, si = 2.5, dir = [40, 60, 20], fill, fi = 0.6 }) {
   scene.add(new THREE.HemisphereLight(hemi, ground, hi));
   const d = new THREE.DirectionalLight(sun, si); d.position.set(...dir); d.target.position.set(0, 0, -14); d.castShadow = true; d.shadow.mapSize.set(2048, 2048); const c = d.shadow.camera; c.left = -32; c.right = 32; c.top = 32; c.bottom = -32; c.far = 180; d.shadow.bias = -0.0006; d.shadow.normalBias = 0.03;
-  scene.add(d, d.target);
+  scene.add(d, d.target); scene.userData.sky = { hemi, ground, sun, dir, lamp: d, rim: 0.1 + 0.05 * Math.min(3.4, si) };
   // floodlight on home plate so faces are never lost in the dark
   const f = new THREE.DirectionalLight(fill || '#fff', fi); f.position.set(-10, 18, 24); f.target.position.set(0, 1, -10); scene.add(f, f.target);
   const b = new THREE.DirectionalLight(fill || '#fff', fi); b.position.set(12, 16, -50); b.target.position.set(0, 1, 0); scene.add(b, b.target);
