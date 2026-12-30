@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from './vendor/ws/wrapper.mjs';
 import { Room } from './room.js';
 import { makeBot } from './bot.js';
+import { Cup } from './cup.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -59,10 +60,10 @@ export function createGame({ port = 3000, speed = 1 } = {}) {
   });
 
   const wss = new WebSocketServer({ server, maxPayload: 8192 });
-  const newRoom = () => {
+  const newRoom = (Kind = Room) => {
     let code; const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
     do code = Array.from({ length: 4 }, () => A[randomInt(A.length)]).join(''); while (rooms.has(code));
-    const r = new Room(code, { speed, onEmpty: (x) => { rooms.delete(x.code); if (waiting === x) waiting = null; } });
+    const r = new Kind(code, { speed, onEmpty: (x) => { rooms.delete(x.code); if (waiting === x) waiting = null; } });
     rooms.set(code, r); return r;
   };
 
@@ -83,11 +84,12 @@ export function createGame({ port = 3000, speed = 1 } = {}) {
       if (!m || typeof m !== 'object') return;
       try {
         switch (m.type) {
-          case 'create': case 'solo': case 'quick': if (rooms.size >= MAX_ROOMS) return conn.send({ type: 'error', text: 'The server is full right now. Try again in a few minutes.' });
+          case 'create': case 'solo': case 'quick': case 'tourney': if (rooms.size >= MAX_ROOMS) return conn.send({ type: 'error', text: 'The server is full right now. Try again in a few minutes.' });
         }
         switch (m.type) {
           case 'ping': conn.send({ type: 'pong', t: m.t }); if (Number.isFinite(m.rtt)) conn.rtt = Math.max(0, Math.min(600, m.rtt)); return;
           case 'create': return enter(newRoom(), m.profile);
+          case 'tourney': return enter(newRoom(Cup), m.profile);
           case 'solo': { const r = newRoom(); r.settings.tempo = 'rookie'; enter(r, m.profile); const b = makeBot(r, speed); r.join(b.conn, b.profile, null); return; }
           case 'quick':
             if (waiting && !waiting.closed && waiting !== conn.room && waiting.phase === 'lobby' && waiting.seats[0]?.conn && !waiting.seats[1]) { const r = waiting; waiting = null; return enter(r, m.profile); }
@@ -96,7 +98,7 @@ export function createGame({ port = 3000, speed = 1 } = {}) {
             const r = rooms.get(String(m.code || '').toUpperCase());
             if (!r) return conn.send({ type: 'error', text: 'No match has that code. Check it with your friend.' });
             if (r === conn.room) return;
-            if (r.seats[0] && r.seats[1]) return conn.send({ type: 'error', text: 'That match already has two players.' });
+            const no = r instanceof Cup ? r.refuse() : r.seats[0] && r.seats[1] ? 'That match already has two players.' : null; if (no) return conn.send({ type: 'error', text: no });
             if (waiting === r) waiting = null;
             return enter(r, m.profile);
           }

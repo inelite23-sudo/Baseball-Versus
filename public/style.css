@@ -189,3 +189,15 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 @media(max-width:640px){.scenes{grid-template-columns:repeat(3,1fr)}.locker.build{top:36%;border-radius:10px 10px 0 0}.build header{padding-top:12px}.build h2{font-size:28px}}
 .build .scroll{grid-template-columns:minmax(0,1fr)}.scenes .map{min-width:0}
 .scenes .map{width:auto}
+
+/* tournament */
+.btn.big{font-size:24px;padding:14px 34px}
+.field8{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-content:center}.field8 .who{width:auto}.field8 .in{padding:10px 14px 12px}.field8 h3{font-size:26px}.field8 p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lobby.cup{grid-template-rows:auto auto minmax(max-content,1fr);overflow:auto;background:rgba(12,9,20,.62)}
+.call{display:flex;align-items:center;gap:8px 26px;flex-wrap:wrap}.call h2{overflow-wrap:anywhere}.call p{font-size:19px}.champ{color:var(--gold);font-size:clamp(46px,7vw,84px)}
+.lobby.cup,.bracket{scrollbar-color:var(--line) transparent}.bracket{display:flex;gap:26px;overflow-x:auto;overflow-y:hidden;position:relative;padding-bottom:8px}.bracket section{flex:1 0 250px;max-width:380px;display:flex;flex-direction:column;gap:10px}.bracket section>div{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:12px}.bracket h3{color:var(--dim)}
+.tie{background:var(--ink);border-radius:4px;overflow:hidden;border:2px solid transparent}.tie.live{border-color:var(--red)}
+.side{display:grid;grid-template-columns:7px 1fr 46px;align-items:center;min-height:35px;border-bottom:2px solid var(--ink3)}.side i{height:100%}.side span{padding:0 12px;font-weight:700;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.side em{font-style:normal;color:var(--gold)}.side b{font:900 28px var(--disp);text-align:center}.side.lost{opacity:.5}.side.won b{color:var(--gold)}
+.tie p{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:3px 6px 3px 14px;min-height:32px;color:var(--dim);font-size:16px}.tie .btn{padding:3px 14px;font-size:16px}
+@media(max-width:760px){.field8{grid-template-columns:1fr 1fr}.field8 .in{padding:6px 10px 8px}.field8 h3{font-size:20px}.field8 p{font-size:14px}.bracket section{flex-basis:220px}}
+@media(max-height:500px){.field8 .in{padding:5px 10px 6px}.field8 h3{font-size:19px}.field8 p{font-size:14px}}

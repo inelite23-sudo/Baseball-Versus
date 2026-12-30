@@ -8,6 +8,7 @@ Double-click **START GAME.bat**. It starts the game server and opens http://loca
 
 - **Friend on the same Wi-Fi:** choose *Play a friend* and send them the invite link. If Windows asks, allow Node.js on private networks.
 - **Friend somewhere else:** host the game online (below) and share that address.
+- **Three to eight friends:** choose *Tournament* and share the one link. The host starts it, the draw is random, and one loss knocks you out. Anyone waiting can watch the live matches.
 - **Alone:** choose *Practice against the computer*.
 
 ## Put it online
@@ -45,6 +46,7 @@ A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends
 - `shared/traits.js` the strengths that switch on by situation (inside or outside pitches, runners on base and so on).
 - `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
 - `server/` the web server, match rules and computer opponent. The server decides every outcome.
+- `server/cup.js` tournaments: the players, the bracket and the clock between matches. Each match is an ordinary room.
 - `public/js/` `maps.js` the ballpark and the first six worlds, `scenery.js` the newer parks, weather and ball designs, `pets.js` the crowd, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `music.js` the house track, `audio.js` every other sound, `engine.js` camera and drawing, `main.js` screens and controls.
 - A pitch mix is three to seven pitches plus focus points (`cleanMix`, `focusMods` and `MIXES` in `shared/data.js`). Saved mixes stay in the player's browser.
 - Online matches start on Pro; practice starts on Rookie. Difficulty numbers live in `TEMPOS` in `shared/data.js`.
