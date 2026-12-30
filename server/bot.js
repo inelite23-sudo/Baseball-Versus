@@ -3,7 +3,9 @@ import { PITCHES, HITTER_TYPES, PITCHER_TYPES, SKINS, COLORS, MAPS, statsFor } f
 import { isStrike, gauss, SWING_LEAD, WINDUP } from '../shared/physics.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const SKILL = { rookie: { time: 0.062, aim: 0.15, chase: 0.42 }, pro: { time: 0.047, aim: 0.115, chase: 0.28 }, legend: { time: 0.034, aim: 0.085, chase: 0.18 } };
+const SKILL = { // the computer gets the same forgiving swing as you, so on Rookie its own aim is far worse
+  rookie: { time: 0.16, aim: 0.27, chase: 0.5, miss: 0.16 }, pro: { time: 0.072, aim: 0.155, chase: 0.3, miss: 0.08 }, legend: { time: 0.034, aim: 0.085, chase: 0.18, miss: 0.06 },
+ };
 
 export function botProfile() {
   const pt = pick(Object.keys(PITCHER_TYPES)), ht = pick(Object.keys(HITTER_TYPES));
@@ -30,8 +32,8 @@ export function makeBot(room, speed = 1) {
         if (s.energy[me] >= 100 && Math.random() < 0.5) later(0.4, () => act({ type: 'arm' }));
         if (pitching) later(1.4 + Math.random() * 1.6, () => {
           const ahead = s.strikes === 2, behind = s.balls >= 2;
-          const wide = behind ? 0.2 : ahead ? 0.36 : 0.29;
-          act({ type: 'pitch', pitch: pick(prof.pitcher.pitches), x: (Math.random() * 2 - 1) * wide, y: 0.85 + (Math.random() * 2 - 1) * (wide + 0.1), charge: 0.85 + gauss(Math.random) * 0.07 });
+          const easy = room.settings.tempo === 'rookie', wide = easy ? 0.2 : behind ? 0.2 : ahead ? 0.36 : 0.29;
+          act({ type: 'pitch', pitch: easy && Math.random() < 0.5 ? 'four' : pick(prof.pitcher.pitches), x: (Math.random() * 2 - 1) * wide, y: 0.85 + (Math.random() * 2 - 1) * (wide + 0.1), charge: 0.85 + gauss(Math.random) * SKILL[room.settings.tempo].miss * 0.6 });
         });
       }
       if (m.type === 'pitch' && room.g.pitcher !== me) {

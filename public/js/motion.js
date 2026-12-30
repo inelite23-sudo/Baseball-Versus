@@ -1,0 +1,95 @@
+// Every movement, written as key poses and played back with smooth, overshoot-free curves.
+// Poses are for a right-hander facing +z (right hand is -x). Hitters face the plate, pitcher toward +x.
+import { WINDUP, SWING_LEAD } from '/shared/physics.js';
+
+const LAYOUT = { pel: 3, hip: 1, yaw: 1, lean: 1, side: 1, hR: 3, hL: 3, fR: 3, fL: 3, pR: 1, pL: 1, tR: 1, tL: 1, head: 1, nod: 1, bat: 3, eR: 1, eL: 1 };
+export const AT = {}; let n = 0; for (const k in LAYOUT) { AT[k] = n; n += LAYOUT[k]; } export const SIZE = n;
+const BASE = { pel: [0, 0.935, 0], hip: 0, yaw: 0, lean: 0.05, side: 0, hR: [-0.27, 0.9, 0.1], hL: [0.27, 0.9, 0.1], fR: [-0.13, 0.065, 0], fL: [0.13, 0.065, 0.02], pR: 0, pL: 0, tR: -0.2, tL: 0.2, head: 0, nod: 0, bat: [0, -1, 0.2], eR: 0.15, eL: 0.15 };
+const pose = (o, from = BASE) => { const a = new Float32Array(SIZE); for (const k in LAYOUT) [].concat(o[k] ?? from[k]).forEach((v, i) => { a[AT[k] + i] = v; }); return a; };
+export const mix = (a, b, k, out = new Float32Array(SIZE)) => { for (let i = 0; i < SIZE; i++) out[i] = a[i] + (b[i] - a[i]) * k; return out; };
+
+function clip(keys, { loop = 0 } = {}) { // keys: [time, partial pose]; anything unsaid carries over from the key before
+  let prev = BASE; const T = [], K = []; for (const [t, o] of keys) { prev = { ...prev, ...o }; T.push(t); K.push(pose(prev)); }
+  const m = T.length, tan = K.map(() => new Float32Array(SIZE));
+  for (let i = 0; i < m; i++) for (let j = 0; j < SIZE; j++) {
+    const a = i > 0 ? i - 1 : loop ? m - 2 : -1, b = i < m - 1 ? i + 1 : loop ? 1 : -1; if (a < 0 || b < 0) continue;
+    const h0 = i > 0 ? T[i] - T[i - 1] : T[m - 1] - T[m - 2], h1 = i < m - 1 ? T[i + 1] - T[i] : T[1] - T[0], d0 = (K[i][j] - K[a][j]) / h0, d1 = (K[b][j] - K[i][j]) / h1;
+    if (d0 * d1 > 0) { const w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; tan[i][j] = (w1 + w2) / (w1 / d0 + w2 / d1); }
+  }
+  return (t) => {
+    if (loop) t = ((t % loop) + loop) % loop; if (t <= T[0]) return K[0]; if (t >= T[m - 1]) return K[m - 1];
+    let i = 0; while (t > T[i + 1]) i++; const h = T[i + 1] - T[i], s = (t - T[i]) / h, s2 = s * s, s3 = s2 * s, a = 2 * s3 - 3 * s2 + 1, b = (s3 - 2 * s2 + s) * h, c = 3 * s2 - 2 * s3, d = (s3 - s2) * h, o = new Float32Array(SIZE);
+    for (let j = 0; j < SIZE; j++) o[j] = a * K[i][j] + b * tan[i][j] + c * K[i + 1][j] + d * tan[i + 1][j]; return o;
+  };
+}
+
+// ---- pitching: 0 is the instant the ball leaves the hand ----
+const SET = { pel: [0, 0.93, 0], hip: -1.0, yaw: -1.05, lean: 0.06, hR: [0.06, 1.2, 0.26], hL: [0.13, 1.22, 0.29], fR: [-0.02, 0.065, -0.05], fL: [0.03, 0.065, 0.2], tR: -1.35, tL: -1.0, head: 0.1, eR: 0.3, eL: 0.3 };
+export const throwAt = clip([
+  [-WINDUP, SET],
+  [-0.92, { pel: [-0.01, 0.92, -0.02], hip: -1.15, yaw: -1.2, hR: [0.03, 1.3, 0.25], hL: [0.1, 1.32, 0.28], fL: [0.03, 0.2, 0.2], pL: 0.3 }],
+  [-0.68, { pel: [0, 0.945, -0.03], hip: -1.5, yaw: -1.55, lean: 0.12, hR: [0.02, 1.36, 0.22], hL: [0.09, 1.38, 0.25], fL: [0.1, 0.62, 0.2], pL: 0.45, tL: -1.2, head: 0.05 }],
+  [-0.46, { pel: [0.01, 0.86, 0.17], hip: -1.45, yaw: -1.55, lean: 0.1, hR: [-0.06, 1.02, -0.02], hL: [0.14, 1.22, 0.5], fL: [0.12, 0.34, 0.62], pL: 0.2, eR: 0.5, eL: 0.6 }],
+  [-0.27, { pel: [0.01, 0.8, 0.45], hip: -1.15, yaw: -1.5, lean: 0.02, side: 0.08, hR: [-0.2, 1.08, -0.3], hL: [0.12, 1.42, 0.98], fR: [-0.02, 0.09, -0.05], fL: [0.09, 0.14, 1.08], pR: 0.35, pL: -0.15, tL: -0.5, eR: 0.85, eL: 0.8 }],
+  [-0.14, { pel: [0.01, 0.76, 0.66], hip: -0.55, yaw: -1.25, lean: -0.05, side: 0.12, hR: [-0.33, 1.6, 0.02], hL: [0.24, 1.32, 1.12], fR: [-0.03, 0.13, -0.03], fL: [0.08, 0.065, 1.27], pR: 0.75, pL: 0, tR: -0.9, tL: -0.1, eR: 1, eL: 0.7 }],
+  [-0.055, { pel: [0.01, 0.76, 0.76], hip: 0.0, yaw: -0.35, lean: 0.02, side: 0.24, hR: [-0.5, 1.62, 0.5], hL: [0.3, 1.2, 0.98], fR: [-0.05, 0.16, 0.0], pR: 1.0, tR: -0.5, eR: 1, eL: 0.4 }],
+  [0, { pel: [0.01, 0.78, 0.83], hip: 0.25, yaw: 0.38, lean: 0.42, side: 0.3, hR: [-0.441, 1.775, 1.372], hL: [0.28, 1.12, 0.95], fR: [-0.06, 0.2, 0.06], pR: 1.15, tR: -0.3, head: 0.05, eR: 0.9 }],
+  [0.055, { pel: [0.02, 0.79, 0.88], hip: 0.4, yaw: 0.75, lean: 0.72, side: 0.2, hR: [-0.12, 1.3, 1.72], hL: [0.3, 1.06, 0.88], fR: [-0.1, 0.28, 0.14] }],
+  [0.14, { pel: [0.02, 0.81, 0.94], hip: 0.6, yaw: 1.05, lean: 0.98, side: 0.06, hR: [0.26, 0.76, 1.5], hL: [0.3, 1.0, 0.75], fR: [-0.2, 0.46, 0.28], pR: 1.25, eR: 0.4 }],
+  [0.3, { pel: [0.0, 0.83, 1.02], hip: 0.55, yaw: 0.95, lean: 0.95, hR: [0.33, 0.62, 1.3], hL: [0.32, 0.98, 0.78], fR: [-0.36, 0.5, 0.72], pR: 0.9, eR: 0.2 }],
+  [0.52, { pel: [-0.08, 0.8, 1.1], hip: 0.2, yaw: 0.35, lean: 0.62, side: 0, hR: [-0.12, 0.8, 1.5], hL: [0.3, 1.0, 1.4], fR: [-0.36, 0.09, 1.2], pR: 0.1, tR: -0.2 }],
+  [0.85, { pel: [-0.12, 0.82, 1.14], hip: 0, yaw: 0, lean: 0.45, hR: [-0.38, 0.82, 1.5], hL: [0.14, 0.92, 1.56], fR: [-0.38, 0.065, 1.16], pR: 0 }],
+]);
+
+// ---- hitting ----
+const STANCE = { pel: [-0.05, 0.86, -0.03], hip: -0.1, yaw: -0.22, lean: 0.22, hR: [-0.26, 1.36, 0.24], hL: [-0.26, 1.36, 0.24], fR: [-0.35, 0.065, -0.02], fL: [0.31, 0.065, 0.02], tR: 0.05, tL: 0.4, head: 1.2, nod: 0.05, bat: [-0.22, 0.92, -0.26], eR: 0.8, eL: 0.35 };
+const STRIDE = { pel: [-0.02, 0.83, -0.02], hip: -0.2, yaw: -0.62, lean: 0.22, hR: [-0.36, 1.39, 0.17], hL: [-0.36, 1.39, 0.17], fL: [0.42, 0.065, 0.03], pL: 0, tL: 0.6, bat: [-0.3, 0.86, -0.42] };
+export const stance = pose(STANCE);
+export const loadAt = clip([ // 0 to 1: weight back, small leg lift, stride
+  [0, STANCE], [0.42, { pel: [-0.13, 0.86, -0.03], hip: -0.38, yaw: -0.58, hR: [-0.33, 1.4, 0.18], hL: [-0.33, 1.4, 0.18], fL: [0.24, 0.2, 0.05], pL: 0.35, bat: [-0.12, 0.92, -0.38] }], [0.62, { fL: [0.27, 0.19, 0.05] }], [1, STRIDE]]);
+const S = SWING_LEAD;
+const swingClip = clip([
+  [0, STRIDE],
+  [S * 0.4, { pel: [0, 0.82, -0.01], hip: 0.4, yaw: -0.25, lean: 0.2, hR: [-0.3, 1.24, 0.2], hL: [-0.3, 1.24, 0.2], fR: [-0.35, 0.09, 0], pR: 0.3, tR: 0.35, bat: [-0.75, 0.56, -0.36], head: 1.0, nod: 0.2 }],
+  [S * 0.72, { pel: [0.02, 0.82, 0], hip: 0.85, yaw: 0.3, hR: [-0.1, 1.07, 0.38], hL: [-0.1, 1.07, 0.38], pR: 0.6, tR: 0.7, bat: [-0.86, 0.02, 0.45], head: 0.6, eR: 0.35 }],
+  [S, { pel: [0.03, 0.83, 0], hip: 1.1, yaw: 0.72, lean: 0.14, hR: [0.09, 1.0, 0.46], hL: [0.09, 1.0, 0.46], fR: [-0.33, 0.12, 0.03], pR: 0.85, tR: 1.0, bat: [0.05, -0.12, 1], head: 0.25, nod: 0.4 }],
+  [S + 0.035, { hip: 1.25, yaw: 1.08, hR: [0.27, 1.05, 0.46], hL: [0.27, 1.05, 0.46], bat: [0.85, 0.02, 0.5] }],
+  [S + 0.08, { pel: [0.05, 0.85, 0], hip: 1.35, yaw: 1.4, lean: 0.04, hR: [0.4, 1.2, 0.3], hL: [0.4, 1.2, 0.3], bat: [0.75, 0.42, -0.5], head: 0.5, nod: 0.15, eL: 0.7 }],
+  [S + 0.16, { pel: [0.06, 0.87, 0], hip: 1.4, yaw: 1.68, lean: -0.06, hR: [0.34, 1.44, 0.08], hL: [0.34, 1.44, 0.08], fR: [-0.29, 0.14, 0.05], pR: 1.0, tR: 1.2, bat: [-0.05, 0.42, -0.9], head: 1.0, nod: -0.05, eL: 0.95 }],
+  [S + 0.3, { yaw: 1.76, hR: [0.29, 1.47, 0.02], hL: [0.29, 1.47, 0.02], bat: [-0.55, 0.02, -0.82], head: 1.3 }],
+  [S + 0.75, { yaw: 1.65, bat: [-0.5, -0.05, -0.85] }],
+]);
+export function swingAt(t, aim) { // bends the path so the barrel really passes through the aim point
+  const p = swingClip(t), w = Math.exp(-(((t - S) / 0.028) ** 2)), low = Math.max(0, 0.85 - aim[1]) * 0.28 * Math.exp(-(((t - S) / 0.12) ** 2)); p[AT.pel + 1] -= low; p[AT.hR + 1] -= low; p[AT.hL + 1] -= low;
+  const d = [0, 1, 2].map((i) => aim[i] - p[AT.hR + i]), l = Math.hypot(...d) || 1; for (let i = 0; i < 3; i++) p[AT.bat + i] += (d[i] / l - p[AT.bat + i]) * w; return p;
+}
+
+// ---- running: one full stride pair per unit ----
+const RUN_FOOT = [[0, 0.36, 0.075, -0.15], [0.14, 0.02, 0.065, 0], [0.3, -0.4, 0.13, 0.75], [0.44, -0.52, 0.42, 1.25], [0.62, -0.16, 0.5, 0.9], [0.78, 0.3, 0.4, 0.2], [0.9, 0.46, 0.2, -0.2], [1, 0.36, 0.075, -0.15]];
+const footClip = clip(RUN_FOOT.map(([t, z, y, p]) => [t, { fR: [-0.075, y, z], pR: p }]), { loop: 1 });
+export function runAt(ph, k = 1) { // k: 1 sprint, 0.5 jog
+  const o = pose({}), a = footClip(ph), b = footClip(ph + 0.5), s = Math.cos((ph - 0.95) * 6.283), j = 0.35 + 0.65 * k;
+  o[AT.pel + 1] = 0.885 + 0.032 * Math.cos((ph - 0.42) * 12.566); o[AT.lean] = 0.08 + 0.2 * k; o[AT.hip] = s * 0.16 * j; o[AT.yaw] = -s * 0.24 * j; o[AT.side] = Math.sin(ph * 6.283) * 0.03;
+  for (const [H, src, sg] of [['R', a, 1], ['L', b, -1]]) { const f = AT['f' + H], h = AT['h' + H], sw = -s * sg; o[f] = -0.075 * sg; o[f + 1] = 0.065 + (src[AT.fR + 1] - 0.065) * j; o[f + 2] = src[AT.fR + 2] * j; o[AT['p' + H]] = src[AT.pR] * j; o[AT['t' + H]] = 0; o[h] = -(0.24 - Math.max(0, sw) * 0.1) * sg; o[h + 1] = 1.08 + Math.max(0, sw) * 0.24 - Math.max(0, -sw) * 0.06; o[h + 2] = 0.1 + sw * 0.32 * j; o[AT['e' + H]] = 0.1; }
+  o[AT.head] = 0; return o;
+}
+
+export const P = {
+  stand: pose({ hR: [-0.25, 0.84, 0.08], hL: [0.25, 0.84, 0.08] }),
+  lookIn: pose({ ...SET, lean: 0.42, pel: [0, 0.91, -0.03], hip: -0.7, yaw: -0.35, hR: [-0.2, 0.98, 0.12], hL: [0.2, 1.0, 0.48], tR: -0.9, tL: -0.4 }), set: pose(SET),
+  ready: pose({ pel: [0, 0.74, -0.1], lean: 0.62, hR: [-0.27, 0.62, 0.42], hL: [0.25, 0.56, 0.48], fR: [-0.37, 0.065, -0.02], fL: [0.37, 0.065, 0.05], tR: -0.35, tL: 0.35 }),
+  wait: pose({ pel: [0, 0.86, -0.07], lean: 0.5, hR: [-0.2, 0.62, 0.28], hL: [0.2, 0.62, 0.28], fR: [-0.27, 0.065, 0], fL: [0.27, 0.065, 0.03], eR: 0.5, eL: 0.5 }), // hands on knees
+  lead: pose({ pel: [0, 0.76, -0.08], lean: 0.5, hR: [-0.34, 0.72, 0.34], hL: [0.34, 0.72, 0.34], fR: [-0.42, 0.065, 0], fL: [0.42, 0.065, 0], eR: 0.4, eL: 0.4 }),
+  crouch: pose({ pel: [0, 0.42, -0.12], lean: 0.3, hR: [-0.17, 0.42, -0.16], hL: [0.05, 0.72, 0.5], fR: [-0.27, 0.1, 0.04], fL: [0.27, 0.1, 0.04], pR: 0.35, pL: 0.35, tR: -0.6, tL: 0.6, eL: 0.4 }),
+  ump: pose({ pel: [0, 0.76, -0.1], lean: 0.6, hR: [-0.2, 0.66, 0.26], hL: [0.18, 0.7, 0.26], fR: [-0.3, 0.065, -0.12], fL: [0.28, 0.065, 0.12], eR: 0.6, eL: 0.6 }),
+  high: pose({ lean: -0.14, hR: [-0.06, 1.78, 0.24], hL: [0.1, 1.98, 0.28], fR: [-0.17, 0.065, -0.14], fL: [0.17, 0.065, 0.1], nod: -0.5, eL: 0.4, eR: 0.4 }),
+  chest: pose({ pel: [0, 0.88, 0], lean: 0.12, hR: [-0.06, 1.18, 0.4], hL: [0.1, 1.24, 0.47], fR: [-0.2, 0.065, -0.1], fL: [0.2, 0.065, 0.12] }),
+  scoop: pose({ pel: [0, 0.56, -0.12], lean: 0.98, hR: [-0.07, 0.3, 0.5], hL: [0.06, 0.16, 0.56], fR: [-0.35, 0.065, -0.05], fL: [0.35, 0.065, 0.1], nod: 0.3 }),
+  stretch: pose({ pel: [0, 0.72, 0.3], lean: 0.32, yaw: -0.5, hip: -0.3, hR: [-0.35, 1.0, 0.1], hL: [0.16, 1.32, 0.95], fR: [-0.08, 0.1, -0.2], fL: [0.06, 0.065, 0.85], pR: 0.6, tR: -1 }),
+  slump: pose({ pel: [0, 0.915, 0], lean: 0.3, hR: [-0.24, 0.8, 0.14], hL: [0.24, 0.8, 0.14], bat: [0.1, -1, 0.35], nod: 0.55 }),
+  hips: pose({ lean: 0.02, hR: [-0.21, 0.98, 0.02], hL: [0.21, 0.98, 0.02], eR: 0.9, eL: 0.9, nod: 0.25 }),
+  arms: pose({ lean: -0.12, hR: [-0.34, 2.02, 0.08], hL: [0.34, 2.02, 0.08], eR: 0.6, eL: 0.6, nod: -0.2 }),
+  after: pose({ pel: [0, 0.92, 0], hip: 0.3, yaw: 0.35, hR: [-0.1, 0.92, 0.26], hL: [0.02, 0.92, 0.28], bat: [0.45, -0.72, 0.5], fL: [0.25, 0.065, 0.03], fR: [-0.22, 0.065, 0], head: 1 }),
+};
+export const pumpAt = clip([[0, { hR: [-0.27, 0.9, 0.1] }], [0.18, { hR: [-0.32, 1.62, 0.28], hL: [0.24, 1.15, 0.25], lean: -0.05, eR: 0.6 }], [0.38, { pel: [0, 0.86, 0], hR: [-0.26, 1.08, 0.34], lean: 0.22, yaw: 0.25 }], [0.6, { hR: [-0.28, 1.2, 0.3], yaw: 0.15 }], [1.3, { hR: [-0.27, 0.9, 0.1], hL: [0.25, 0.9, 0.1], pel: [0, 0.93, 0], lean: 0.05, yaw: 0 }]]);
+export const punchAt = clip([[0, { ...{ pel: [0, 0.8, -0.05], lean: 0.4, hR: [-0.2, 0.75, 0.26], hL: [0.18, 0.75, 0.26] } }], [0.25, { pel: [0, 0.93, 0], lean: 0.05, yaw: -0.4, hR: [-0.35, 1.5, 0.05], eR: 0.9 }], [0.4, { yaw: 0.2, hR: [-0.22, 1.45, 0.55] }], [0.62, { yaw: -0.15, hR: [-0.3, 1.25, 0.25] }], [1.1, { hR: [-0.25, 0.85, 0.1], hL: [0.25, 0.85, 0.1], yaw: 0 }]]);

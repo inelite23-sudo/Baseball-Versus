@@ -11,13 +11,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const gauss = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 
 // ---------- pitching ----------
-export function buildPitch({ type, x, y, charge, stats, stamina, hand, map, tempo, sig, slow }, rng) {
+export function buildPitch({ type, x, y, charge, stats, stamina, hand, map, tempo, ease = {}, sig, slow }, rng) {
   const P = PITCHES[type], h = hand === 'L' ? 1 : -1; // arm side sign on x
   const tired = 1 - stamina / 100;
   const miss = Math.abs(charge - 0.85);
   let mph = P.mph + (stats.velocity - 5) * 1.3 + (charge - 0.85) * 12 - tired * 5 + gauss(rng) * 0.5;
-  let spread = (0.035 + miss * 0.42) * (1.55 - stats.control * 0.1) * (1 + P.wild * 0.7) * (1 + tired * 0.8);
-  let mv = (0.72 + stats.movement * 0.056) * map.brk;
+  let spread = (0.035 + miss * 0.42) * (1.55 - stats.control * 0.1) * (1 + P.wild * 0.7) * (1 + tired * 0.8) * (ease.spread ?? 1);
+  let mv = (0.72 + stats.movement * 0.056) * map.brk * (ease.brk ?? 1);
   if (sig === 'flamethrower') mph += 9;
   if (sig === 'surgeon') spread = 0;
   if (sig === 'illusionist') mv *= 1.1;
@@ -50,11 +50,11 @@ export function pitchPos(p, t, out = [0, 0, 0]) {
 export const isStrike = ([x, y], grow = 0) => Math.abs(x) <= ZONE.x + 0.035 + grow && y >= ZONE.y0 - 0.035 - grow && y <= ZONE.y1 + 0.035 + grow;
 
 // ---------- hitting ----------
-export const swingWindow = (s, power) => (0.078 + 0.0052 * s.contact) * (power ? 0.8 : 1);
-export const swingRadius = (s, power) => (0.15 + 0.009 * s.contact) * (power ? 0.8 : 1);
+export const swingWindow = (s, power, ease = {}) => (0.078 + 0.0052 * s.contact) * (power ? 0.8 : 1) * (ease.window ?? 1);
+export const swingRadius = (s, power, ease = {}) => (0.15 + 0.009 * s.contact) * (power ? 0.8 : 1) * (ease.reach ?? 1);
 
-export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig }, rng) {
-  const dt = t - (pitch.T - SWING_LEAD), win = swingWindow(stats, power), r = swingRadius(stats, power);
+export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig, ease = {} }, rng) {
+  const dt = t - (pitch.T - SWING_LEAD), win = swingWindow(stats, power, ease), r = swingRadius(stats, power, ease);
   const dx = x - pitch.target[0], dy = y - pitch.target[1], e = Math.hypot(dx / (r * 1.45), dy / r), tn = dt / win;
   const info = { dt: Math.round(dt * 1000), timing: Math.abs(tn) < 0.25 ? 'Perfect' : tn < 0 ? (tn < -0.65 ? 'Very early' : 'Early') : tn > 0.65 ? 'Very late' : 'Late' };
   if (Math.abs(tn) > 1 || e > 1) return { ...info, contact: false };

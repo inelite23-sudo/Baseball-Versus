@@ -7,7 +7,7 @@ const num = (v, a, b, d) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 
 // One match between two seats. Seat 0 is home (pitches first), seat 1 is away (bats first).
 export class Room {
   constructor(code, { speed = 1, rng = Math.random, onEmpty = () => {} } = {}) {
-    Object.assign(this, { code, rng, onEmpty, speed, seats: [null, null], settings: { map: 'ringside', innings: 3, tempo: 'pro' }, phase: 'lobby', g: null, timers: new Set(), solo: false });
+    Object.assign(this, { code, rng, onEmpty, speed, seats: [null, null], settings: { map: 'ringside', innings: 3, tempo: 'rookie' }, phase: 'lobby', g: null, timers: new Set(), solo: false });
   }
   // ---- plumbing ----
   after(ms, fn) { const t = setTimeout(() => { this.timers.delete(t); fn(); }, ms / this.speed); this.timers.add(t); return t; }
@@ -126,12 +126,12 @@ export class Room {
     g.sigP = g.armed[g.pitcher] ? p.profile.pitcher.type : null;
     g.sigH = g.armed[bat] ? h.profile.hitter.type : null;
     for (const i of [0, 1]) if (g.armed[i]) { g.armed[i] = false; g.energy[i] = 0; }
-    g.live = buildPitch({ type, x: num(m.x, -0.7, 0.7, 0), y: num(m.y, 0.15, 1.7, 0.85), charge: num(m.charge, 0.1, 1, 0.5), stats, stamina: g.stamina[g.pitcher], hand: p.profile.look.throws, map: MAPS[this.settings.map], tempo: TEMPOS[this.settings.tempo].mult, sig: g.sigP, slow: g.sigH === 'sharpshooter' }, this.rng);
+    g.live = buildPitch({ type, x: num(m.x, -0.7, 0.7, 0), y: num(m.y, 0.15, 1.7, 0.85), charge: num(m.charge, 0.1, 1, 0.5), stats, stamina: g.stamina[g.pitcher], hand: p.profile.look.throws, map: MAPS[this.settings.map], tempo: TEMPOS[this.settings.tempo].mult, ease: TEMPOS[this.settings.tempo], sig: g.sigP, slow: g.sigH === 'sharpshooter' }, this.rng);
     g.stamina[g.pitcher] = Math.max(0, g.stamina[g.pitcher] - PITCHES[type].cost * (2.6 - stats.stamina * 0.17));
     g.stats[g.pitcher].pitches++; g.stats[g.pitcher].topMph = Math.max(g.stats[g.pitcher].topMph, g.live.mph);
     g.pitchId++; this.phase = 'flight';
     const eye = statsFor(HITTER_TYPES, h.profile.hitter).eye;
-    const msg = { type: 'pitch', id: g.pitchId, pitch: g.live, sigP: g.sigP, sigH: g.sigH, energy: g.energy, stamina: g.stamina, read: Math.max(0.12, 0.82 - eye * 0.065), foresight: g.sigH === 'oracle' };
+    const msg = { type: 'pitch', id: g.pitchId, pitch: g.live, sigP: g.sigP, sigH: g.sigH, energy: g.energy, stamina: g.stamina, read: Math.max(0.12, 0.82 - eye * 0.065), foresight: g.sigH === 'oracle' || TEMPOS[this.settings.tempo].guide };
     const lag = Math.min(0.3, ((p.conn?.rtt || 0) + (h.conn?.rtt || 0)) / 2000);
     // The pitcher's view starts a touch later so the hitter's swing arrives in time to look live.
     this.send(bat, { ...msg, hold: 0 }); this.send(g.pitcher, { ...msg, hold: lag });
@@ -158,7 +158,7 @@ export class Room {
         const w = walk(g.bases); g.bases = w.bases; out.moves = w.moves; this.score(bat, w.runs); g.stats[bat].bb++; out.runs = w.runs; ms = 2600; endBatter();
       }
     } else {
-      const hit = resolveSwing({ pitch, ...swing, stats, bats: hp.look.bats, sig: g.sigH }, this.rng);
+      const hit = resolveSwing({ pitch, ...swing, stats, bats: hp.look.bats, sig: g.sigH, ease: TEMPOS[this.settings.tempo] }, this.rng);
       out.timing = hit.timing; out.dt = hit.dt;
       if (!hit.contact) { out.kind = 'miss'; this.gain(P, 11); if (++g.strikes >= 3) strikeOut(); }
       else {

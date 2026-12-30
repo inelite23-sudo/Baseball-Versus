@@ -60,7 +60,7 @@ const on = {
 const myView = () => (pitching() ? 'pitch' : 'bat');
 
 function reveal(m) {
-  if (!G || G.phase === 'over') return; G.state = m.state; engine.setState(m.state); renderHud(); if (m.target && G.pitch) G.marks.push({ x: m.target[0], y: m.target[1], color: D.PITCHES[G.pitch.pitch.type].color });
+  if (!G || G.phase === 'over') return; G.state = m.state; engine.setState(m.state); engine.react(m); renderHud(); if (m.target && G.pitch) G.marks.push({ x: m.target[0], y: m.target[1], color: D.PITCHES[G.pitch.pitch.type].color });
   const mine = !pitching(), t = m.timing && mine ? `${m.timing}${m.timing === 'Perfect' ? ' timing' : `, ${Math.abs(m.dt)} ms off`}` : '', P = m.play, score = m.runs ? `${m.runs} ${m.runs > 1 ? 'runs score' : 'run scores'}` : '';
   const say = (a, b, o) => banner(a, b, o), good = '#6fe08c', bad = '#ff5436', gold = '#ffc44d';
   switch (m.kind) {
@@ -108,7 +108,7 @@ function help() {
 let tab = 'look';
 function locker(t = tab) {
   tab = t; const top = ui.querySelector('.scroll')?.scrollTop || 0, same = screen === 'locker' && ui.dataset.tab === t; screen = 'locker'; ui.dataset.tab = t;
-  engine.setMode('locker'); engine.showcase(profile.look, t === 'hitter' ? 'hitter' : 'pitcher');
+  engine.setMode('locker'); engine.showcase(profile.look, t === 'hitter' ? 'hitter' : 'pitcher', profile.name);
   const L = profile.look, set = (f) => () => { f(); profile = D.cleanProfile(profile); saveProfile(); sfx.pick(); locker(); };
   const sw = (list, key, label) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, list.map((c) => h('button.sw', { css: { '--c': c }, ...pressed(L[key] === c), 'aria-label': `${label} ${c}`, onclick: set(() => (L[key] = c)) }))));
   const chips = (set_, key, label) => h('div', {}, h('label.f', {}, label), h('div.chips', {}, Object.entries(set_).map(([id, o]) => h('button.btn' + (L[key] === id ? '.on' : ''), { ...pressed(L[key] === id), onclick: set(() => (L[key] = id)) }, o.name))));
@@ -137,8 +137,8 @@ function showLobby() {
   ui.replaceChildren(h('main.lobby', {},
     h('div.top', {}, m.solo ? h('h2', {}, 'Practice match') : h('div.share', {}, h('div.code', {}, m.code), h('div', {}, h('p', {}, local && lan ? 'Friends on your Wi-Fi can open this link:' : 'Send your friend this link:'), h('div.chips', {}, h('button.btn', { onclick: async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { toast(link); } } }, 'Copy invite link'), h('span.dim', { css: { 'user-select': 'text', 'align-self': 'center' } }, link)))), h('div.chips', {}, h('button.btn', { onclick: () => locker('look') }, 'Locker room'), h('button.btn', { onclick: leave }, 'Leave'))),
     h('div.duel', {}, who(m.players[1], 'Away, hits first'), h('div.vs2', {}, 'VS'), who(m.players[0], 'Home, pitches first')),
-    h('div', { css: { display: 'grid', gap: '14px' } }, h('p.trait', {}, h('b', {}, `${D.MAPS[S.map].place}. `), D.MAPS[S.map].trait), h('div.maps', {}, Object.entries(D.MAPS).map(([id, x]) => h('button.map', { ...pressed(S.map === id), disabled: !host, css: { 'background-image': `url(/maps/${id}.jpg)` }, onclick: () => { sfx.pick(); send({ type: 'settings', map: id }); } }, h('span', {}, x.name)))),
-      h('div.rules', {}, h('div.set', {}, opt('Innings', D.INNINGS, 'innings', String), opt('Pitch speed', Object.keys(D.TEMPOS), 'tempo', (v) => D.TEMPOS[v].name)), h('div.chips', {}, !host && h('span.dim', { css: { 'align-self': 'center' } }, 'The host picks the park.'), h('button.btn' + (me.ready ? '.on' : '.go'), { css: { 'font-size': '24px', padding: '14px 40px' }, onclick: () => { sfx.click(); send({ type: 'ready', ready: !me.ready }); } }, me.ready ? (full ? 'Ready. Waiting…' : 'Ready. Waiting for a player') : 'Ready up'))))));
+    h('div', { css: { display: 'grid', gap: '14px' } }, h('p.trait', {}, h('b', {}, `${D.MAPS[S.map].place}. `), D.MAPS[S.map].trait), h('p.dim', {}, h('b', {}, `${D.TEMPOS[S.tempo].name}: `), D.TEMPOS[S.tempo].blurb), h('div.maps', {}, Object.entries(D.MAPS).map(([id, x]) => h('button.map', { ...pressed(S.map === id), disabled: !host, css: { 'background-image': `url(/maps/${id}.jpg)` }, onclick: () => { sfx.pick(); send({ type: 'settings', map: id }); } }, h('span', {}, x.name)))),
+      h('div.rules', {}, h('div.set', {}, opt('Innings', D.INNINGS, 'innings', String), opt('Difficulty', Object.keys(D.TEMPOS), 'tempo', (v) => D.TEMPOS[v].name)), h('div.chips', {}, !host && h('span.dim', { css: { 'align-self': 'center' } }, 'The host picks the park.'), h('button.btn' + (me.ready ? '.on' : '.go'), { css: { 'font-size': '24px', padding: '14px 40px' }, onclick: () => { sfx.click(); send({ type: 'ready', ready: !me.ready }); } }, me.ready ? (full ? 'Ready. Waiting…' : 'Ready. Waiting for a player') : 'Ready up'))))));
 }
 function lineScore(s) { const n = Math.max(G.settings.innings, s.frames[0].length, s.frames[1].length); return h('table', {}, h('tr', {}, h('th', {}, ''), Array.from({ length: n }, (_, i) => h('th', {}, String(i + 1))), h('th', {}, 'R')), [1, 0].map((t) => h('tr', {}, h('td', {}, names()[t]), Array.from({ length: n }, (_, i) => h('td', {}, String(s.frames[t][i] ?? '–'))), h('td', {}, String(s.score[t]))))); }
 function showOver(m, won) {
@@ -166,7 +166,7 @@ function renderHud() {
   const live = G.phase === 'result' && G.res?.kind === 'play'; H.pow.hidden = live; H.ars.hidden = !P || live; if (P) H.ars.replaceChildren(...prof.pitcher.pitches.map((id, i) => h('button', { css: { '--c': D.PITCHES[id].color }, ...pressed(G.pick === i), onclick: () => pickPitch(i) }, h('kbd', {}, String(i + 1)), D.PITCHES[id].name, h('em', {}, `${D.PITCHES[id].mph}`))), h('p', {}, D.PITCHES[prof.pitcher.pitches[G.pick]].blurb), h('p', {}, `Arm: ${Math.round(s.stamina[me])}%`, h('div.meter', {}, h('i', { css: { width: s.stamina[me] + '%', background: s.stamina[me] < 35 ? 'var(--red)' : 'var(--green)' } }))));
   const sig = (P ? D.PITCHER_TYPES[prof.pitcher.type] : D.HITTER_TYPES[prof.hitter.type]).sig, e = Math.round(s.energy[me]), full = e >= 100; H.pow.className = 'power' + (full ? ' full' : '');
   H.pow.replaceChildren(h('div.h', {}, h('b', {}, sig.name), h('span', {}, s.armed[me] ? 'Armed' : full ? 'Ready' : `${e}%`)), h('div.meter', {}, h('i', { css: { width: e + '%' } })), h('small', {}, sig.blurb), ...(full && !s.armed[me] ? [h('button.btn.on', { onclick: arm }, 'Press Q to arm')] : []));
-  H.hint.textContent = P ? (wait ? 'Aim, hold the left button, release on the gold arc' : '') : 'Left click swings. Right click swings harder.'; H.hint.hidden = !H.hint.textContent || (!wait && !(!P && G.phase === 'flight'));
+  H.hint.textContent = P ? (wait ? 'Aim, hold the left button, release on the gold arc' : '') : D.TEMPOS[G.settings.tempo].guide ? 'Cover the dashed circle. Click when the closing ring reaches it.' : 'Left click swings. Right click swings harder.'; H.hint.hidden = !H.hint.textContent || (!wait && !(!P && G.phase === 'flight'));
   const pt = G.pitch?.pitch; H.last.hidden = !(pt && G.res); if (pt) { H.last.style.setProperty('--c', D.PITCHES[pt.type].color); H.last.replaceChildren(h('b', {}, `${Math.round(pt.mph)} mph`), D.PITCHES[pt.type].name); }
 }
 const pickPitch = (i) => { if (G && pitching() && i < 5 && G.phase === 'await') { G.pick = i; sfx.pick(); renderHud(); } };
@@ -208,8 +208,9 @@ function drawOver(now) {
     if (ch >= 1) release(now);
   }
   if (!P && ['await', 'flight'].includes(G.phase)) {
-    const st = D.statsFor(D.HITTER_TYPES, prof.hitter), r = swingRadius(st, false) * unit, q = swingRadius(st, true) * unit; cx.lineWidth = 3; cx.strokeStyle = G.swung ? '#ffc44d' : prof.look.glow; cx.beginPath(); cx.ellipse(ax, ay, r * 1.45, r, 0, 0, 7); cx.stroke(); cx.lineWidth = 1.5; cx.globalAlpha = 0.55; cx.beginPath(); cx.ellipse(ax, ay, q * 1.45, q, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ax, ay, 3, 0, 7); cx.fill();
-    if (pk && pk.foresight && pt > 0 && G.phase === 'flight') { const [a, b] = S(...pk.pitch.target); cx.strokeStyle = '#ffc44d'; cx.lineWidth = 3; cx.setLineDash([6, 5]); cx.beginPath(); cx.arc(a, b, unit * 0.075, 0, 7); cx.stroke(); cx.setLineDash([]); }
+    const st = D.statsFor(D.HITTER_TYPES, prof.hitter), ez = D.TEMPOS[G.settings.tempo], r = swingRadius(st, false, ez) * unit, q = swingRadius(st, true, ez) * unit; cx.lineWidth = 3; cx.strokeStyle = G.swung ? '#ffc44d' : prof.look.glow; cx.beginPath(); cx.ellipse(ax, ay, r * 1.45, r, 0, 0, 7); cx.stroke(); cx.lineWidth = 1.5; cx.globalAlpha = 0.55; cx.beginPath(); cx.ellipse(ax, ay, q * 1.45, q, 0, 0, 7); cx.stroke(); cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ax, ay, 3, 0, 7); cx.fill();
+    if (pk && pk.foresight && pt > 0 && G.phase === 'flight') { const [a, b] = S(...pk.pitch.target); cx.strokeStyle = '#ffc44d'; cx.lineWidth = 3; cx.setLineDash([6, 5]); cx.beginPath(); cx.arc(a, b, unit * 0.075, 0, 7); cx.stroke(); cx.setLineDash([]);
+      const left = pk.pitch.T - SWING_LEAD - pt; if (ez.guide && !G.swung) { const now_ = Math.abs(left) < 0.09; cx.strokeStyle = now_ ? '#6fe08c' : '#ffc44d'; cx.lineWidth = now_ ? 7 : 4; cx.beginPath(); cx.arc(a, b, unit * (0.075 + 0.36 * clamp(left / (pk.pitch.T * 0.8), 0, 1)), 0, 7); cx.stroke(); if (now_) { cx.font = '900 34px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = '#6fe08c'; cx.fillText('SWING', a, b + unit * 0.2); } } }
     if (pk && G.phase === 'flight' && pt / pk.pitch.T > pk.read) { cx.font = '900 26px "Big Shoulders Display"'; cx.textAlign = 'center'; cx.fillStyle = D.PITCHES[pk.pitch.type].color; cx.fillText(D.PITCHES[pk.pitch.type].name.toUpperCase(), (x0 + x1) / 2, y0 - 22); }
   }
 }

@@ -1,10 +1,12 @@
 // Everything about the game's content lives here: pitches, archetypes, maps, looks.
 // Both the server (rules) and the browser (UI + visuals) read this file.
 
+// mult: flight time. window/reach: how forgiving a swing is. brk: pitch break. spread: pitcher's miss.
+// guide: hitters see where the ball will cross and when to swing.
 export const TEMPOS = {
-  rookie: { name: 'Rookie', mult: 2.05, blurb: 'Slower pitches' },
-  pro: { name: 'Pro', mult: 1.7, blurb: 'The standard duel' },
-  legend: { name: 'Legend', mult: 1.4, blurb: 'Blink and you miss it' },
+  rookie: { name: 'Rookie', mult: 2.9, window: 1.9, reach: 1.5, brk: 0.55, spread: 0.7, guide: true, blurb: 'Slow pitches, forgiving swings, and a marker showing where and when to swing.' },
+  pro: { name: 'Pro', mult: 1.95, window: 1.2, reach: 1.12, brk: 0.9, spread: 1, guide: false, blurb: 'Quicker pitches and no marker. You read the ball yourself.' },
+  legend: { name: 'Legend', mult: 1.45, window: 1, reach: 1, brk: 1, spread: 1, guide: false, blurb: 'Full speed, full break, tight timing.' },
 };
 export const INNINGS = [1, 3, 5, 9];
 
