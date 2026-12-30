@@ -5,7 +5,7 @@ import { isStrike, gauss, SWING_LEAD, WINDUP } from '../shared/physics.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const SKILL = { // the computer gets the same forgiving swing as you, so on Rookie its own aim is far worse
-  rookie: { time: 0.16, aim: 0.27, chase: 0.5, miss: 0.16, fists: 0.9 }, pro: { time: 0.072, aim: 0.155, chase: 0.3, miss: 0.08, fists: 0.6 }, legend: { time: 0.034, aim: 0.085, chase: 0.18, miss: 0.06, fists: 0.42 },
+  rookie: { time: 0.16, aim: 0.27, chase: 0.5, miss: 0.16, fists: 0.9 }, pro: { time: 0.072, aim: 0.155, chase: 0.3, miss: 0.08, fists: 0.6 }, legend: { time: 0.052, aim: 0.115, chase: 0.18, miss: 0.06, fists: 0.42 },
  };
 
 export function botProfile() {

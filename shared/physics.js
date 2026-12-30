@@ -24,6 +24,8 @@ export function buildPitch({ type, x, y, charge, acc = 0, stats, stamina, hand, 
   let mph = P.mph + (stats.velocity - 5) * 1.3 + (charge - 0.85) * 12 - tired * 5 + gauss(rng) * 0.5 + (mods.mph || 0);
   let spread = (0.032 + miss * 0.24) * (mods.spread ?? 1) * (1.55 - stats.control * 0.1) * (1 + P.wild * 0.7) * (1 + tired * 0.8) * (ease.spread ?? 1);
   let mv = (0.72 + stats.movement * 0.056) * map.brk * (ease.brk ?? 1) * (mods.brk ?? 1), slip = Math.abs(off) * 0.34 * (1.5 - stats.control * 0.08) * (1 + P.wild * 0.5) * (ease.spread ?? 1) * (mods.spread ?? 1);
+  const perfect = off === 0 && miss <= 0.05; // both halves of the delivery on the mark: harder, sharper and right where you aimed
+  if (perfect) { mph += 1.2; spread *= 0.4; mv *= 1.07; }
   if (sig === 'flamethrower') mph += 9;
   if (sig === 'surgeon') spread = slip = 0;
   if (sig === 'workhorse') { spread *= 0.25; slip *= 0.25; }
@@ -34,7 +36,7 @@ export function buildPitch({ type, x, y, charge, acc = 0, stats, stamina, hand, 
     type, mph: Math.round(mph * 10) / 10,
     T: (-RELEASE_Z / (mph * 0.44704)) * tempo * (slow ? 1.34 : 1),
     rel: [h * A.rel[0], A.rel[1], RELEASE_Z], target: [tx, ty],
-    brk: [P.arm * A.arm * h * mv, (P.rise * A.rise + A.lift - (sig === 'groundskeeper' ? 0.45 : 0)) * mv],
+    perfect, brk: [P.arm * A.arm * h * mv, (P.rise * A.rise + A.lift - (sig === 'groundskeeper' ? 0.45 : 0)) * mv],
     wob: P.wobble ? [P.wobble * mv, rng() * 6.28, 1.4 + rng() * 0.9] : null,
     worm: sig === 'bender' ? (rng() < 0.5 ? -0.55 : 0.55) : 0,
     ghost: sig === 'illusionist', fire: sig === 'flamethrower', laser: sig === 'surgeon',
@@ -57,6 +59,9 @@ export function pitchPos(p, t, out = [0, 0, 0]) {
 }
 export const isStrike = ([x, y], grow = 0) => Math.abs(x) <= ZONE.x + 0.035 + grow && y >= ZONE.y0 - 0.035 - grow && y <= ZONE.y1 + 0.035 + grow;
 
+// a strike on the very edge of the zone
+export const isPainted = (at) => isStrike(at) && !(Math.abs(at[0]) < ZONE.x - 0.03 && at[1] > ZONE.y0 + 0.03 && at[1] < ZONE.y1 - 0.03);
+
 // ---------- hitting ----------
 export const swingWindow = (s, power, ease = {}) => (0.078 + 0.0052 * s.contact) * (power ? 0.8 : 1) * (ease.window ?? 1);
 export const swingRadius = (s, power, ease = {}) => (0.15 + 0.009 * s.contact) * (power ? 0.8 : 1) * (ease.reach ?? 1);
@@ -64,15 +69,17 @@ export const swingRadius = (s, power, ease = {}) => (0.15 + 0.009 * s.contact) *
 export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig, ease = {}, ev: boost = 1, loft = 0 }, rng) {
   const dt = t - (pitch.T - SWING_LEAD), win = swingWindow(stats, power, ease), r = swingRadius(stats, power, ease);
   const dx = x - pitch.target[0], dy = y - pitch.target[1], e = Math.hypot(dx / (r * 1.45), dy / r), tn = dt / win;
-  const info = { dt: Math.round(dt * 1000), timing: Math.abs(tn) < 0.25 ? 'Perfect' : tn < 0 ? (tn < -0.65 ? 'Very early' : 'Early') : tn > 0.65 ? 'Very late' : 'Late' };
+  // tn: timing, -1 to 1 across the window. at: where the ball crossed inside your ring, 1 being its edge.
+  const lim = (v) => Math.round(clamp(v, -1.6, 1.6) * 100) / 100, pt = Math.abs(tn) < 0.25, pc = e < 0.3, pp = pt && pc;
+  const info = { tn: lim(tn), at: [lim(-dx / (r * 1.45)), lim(-dy / r)], pp, touch: pc ? 'Perfect' : e < 0.55 ? 'Good' : e < 0.8 ? 'Okay' : e <= 1 ? 'Weak' : 'Missed', dt: Math.round(dt * 1000), timing: Math.abs(tn) < 0.25 ? 'Perfect' : tn < 0 ? (tn < -0.65 ? 'Very early' : 'Early') : tn > 0.65 ? 'Very late' : 'Late' };
   if (Math.abs(tn) > 1 || e > 1) return { ...info, contact: false };
   const q = (1 - 0.6 * tn * tn) * (1 - 0.62 * e * e);
   const side = bats === 'L' ? -1 : 1;
-  let ev = 20 + 24 * q + stats.power * 0.55 * q + (pitch.mph - 88) * 0.06 + gauss(rng) * 1.3;
+  let ev = 19 + 21.5 * q ** (ease.hard ?? 1.5) + stats.power * 0.6 * q ** 3 + (pp ? 3 : 0) + (pitch.mph - 88) * 0.06 + gauss(rng) * 1.3;
   if (power) ev *= 1.09;
   ev *= boost; if (sig === 'enforcer') ev *= 1.15;
   if (sig === 'titan') ev = ev * 1.12 + 1;
-  let la = 11 + loft + (-dy / r) * 40 + gauss(rng) * 5;
+  let la = pp ? 22 + loft * 0.5 + gauss(rng) * 5 : 11 + loft + (-dy / r) * 40 + gauss(rng) * 5;
   const phi = tn * 52 * side + gauss(rng) * 5;
   const foul = Math.abs(phi) > 45 || (e > 0.86 && rng() < 0.65);
   if (foul && Math.abs(phi) <= 45) la = 50 + rng() * 30;

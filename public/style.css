@@ -123,3 +123,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 #hud:has(.fight) .power{display:none}
 .stale{position:fixed;z-index:60;bottom:0;left:0;right:0;background:var(--gold);color:#14111f;padding:14px 20px;text-align:center;font-size:19px}
 .arsenal button[aria-pressed=true]{box-shadow:0 0 0 3px var(--gold);transform:translateX(8px)}
+.swing{position:absolute;left:22px;top:158px;width:266px;background:var(--ink);border-radius:4px;padding:12px 14px;display:grid;gap:8px;text-align:center}.swing[hidden]{display:none}
+.swing .gr{font:900 28px/1 var(--disp);text-transform:uppercase}.swing .gr i{color:var(--line);margin:0 8px;font-style:normal}.swing p{font-weight:700;font-size:17px}.swing svg{display:block;width:100%;height:112px}
+.swing .tm{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:14px;color:var(--dim)}.swing .tm div{position:relative;height:12px;background:linear-gradient(90deg,var(--red),#8a7a5a 25%,var(--green) 40%,var(--gold) 40%,var(--gold) 60%,var(--green) 60%,#8a7a5a 75%,var(--red))}.swing .tm i{position:absolute;top:-4px;width:5px;height:20px;margin-left:-2px;background:#fff;box-shadow:0 0 0 2px var(--ink)}
+.swing.pp{box-shadow:0 0 0 4px var(--gold),0 0 34px rgba(255,196,77,.6)}.swing.pp .gr{font-size:31px}#hud:has(.fight) .swing{display:none}

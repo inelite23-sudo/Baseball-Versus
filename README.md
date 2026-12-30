@@ -39,6 +39,8 @@ A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends
 - `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
 - `server/` the web server, match rules and computer opponent. The server decides every outcome.
 - `public/js/` `maps.js` worlds, `pets.js` the crowd, `body.js` athlete shapes, `figure.js` athletes, `motion.js` animations, `engine.js` camera and drawing, `main.js` screens and controls.
+- Online matches start on Pro; practice starts on Rookie. Difficulty numbers live in `TEMPOS` in `shared/data.js`.
+- Swings are graded on timing and contact. Perfect on both is a Perfect Perfect (`resolveSwing` in `shared/physics.js`). Perfect pitches and strikes on the edge make hitting harder and build energy (`server/room.js`).
 - `npm test` runs the rules and network tests. `node test/balance.mjs` prints how each park plays.
 
 Three.js, ws, Big Shoulders and Barlow are bundled under their own open licences.
