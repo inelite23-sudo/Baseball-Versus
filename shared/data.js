@@ -24,7 +24,7 @@ export const PITCHES = {
   change: { name: 'Changeup', short: 'CH', mph: 81, arm: 0.2, rise: -0.26, wild: 0.15, cost: 0.8, color: '#4ecbf2', blurb: 'Looks like heat. Is not heat.' },
   splitter: { name: 'Splitter', short: 'SP', mph: 87, arm: 0.06, rise: -0.5, wild: 0.35, cost: 1.15, color: '#6f8dff', blurb: 'Tumbles at the last instant.' },
   screw: { name: 'Screwball', short: 'SC', mph: 80, arm: 0.5, rise: -0.3, wild: 0.35, cost: 1.2, color: '#c07bff', blurb: 'Bends the wrong way.' },
-  knuckle: { name: 'Knuckleball', short: 'KN', mph: 69, arm: 0, rise: -0.1, wild: 0.7, cost: 0.5, wobble: 0.24, color: '#ff7bc8', blurb: 'Nobody knows. Not even you.' },
+  knuckle: { name: 'Knuckleball', short: 'KN', mph: 71, arm: 0, rise: -0.1, wild: 1.2, cost: 0.95, wobble: 0.09, color: '#ff7bc8', blurb: 'Nobody knows. Not even you.' },
   two: { name: 'Two-Seam', short: 'FT', mph: 94, arm: 0.18, rise: -0.06, wild: 0.05, cost: 0.95, color: '#ff7f6b', blurb: 'A fastball that runs back over the edge.' },
   riser: { name: 'Riser', short: 'RI', mph: 92, arm: 0.02, rise: 0.36, wild: 0.2, cost: 1.15, color: '#ffe9a8', blurb: 'Climbs over the bat. Aim it up.' },
   splinker: { name: 'Splinker', short: 'SK', mph: 92, arm: 0.2, rise: -0.4, wild: 0.35, cost: 1.25, color: '#e8743b', blurb: 'Half splitter, half sinker. Hard on the arm.' },
