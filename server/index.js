@@ -60,7 +60,7 @@ export function createGame({ port = 3000, speed = 1 } = {}) {
     } catch { res.writeHead(404).end('Not found'); }
   });
 
-  const wss = new WebSocketServer({ server, maxPayload: 8192 });
+  const wss = new WebSocketServer({ server, maxPayload: 49152 });
   const newRoom = (Kind = Room) => {
     let code; const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
     do code = Array.from({ length: 4 }, () => A[randomInt(A.length)]).join(''); while (rooms.has(code));

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Cup, draw } from '../server/cup.js';
 import { makeBot } from '../server/bot.js';
+import { DEFAULT_PROFILE } from '../shared/data.js';
 import { WebSocket } from '../server/vendor/ws/wrapper.mjs';
 import { createGame } from '../server/index.js';
 
@@ -9,7 +10,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 20000, what = 'timed out') => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(what); await wait(4); } };
 // players driven by the computer opponent, each remembering what they were sent
 function field(n, speed = 400) {
-  const cup = new Cup('CUPS', { speed }), men = Array.from({ length: n }, (_, i) => { const own = () => cup.members.find((p) => p.id === i + 1)?.play?.room, desk = { handle: (c, m) => cup.handle(c, m), get settings() { return cup.settings; }, get seats() { return own()?.seats || []; }, get g() { return own()?.g || { pitcher: -1, balls: 0, strikes: 0 }; } }, b = makeBot(desk, speed), log = [], send = b.conn.send; b.conn.send = (m) => { log.push(m); send.call(b.conn, m); }; b.conn.closeBot = null; cup.join(b.conn, b.profile, `t${i}`); return { conn: b.conn, log, id: i + 1, last: (t) => log.findLast((m) => m.type === t) }; });
+  const cup = new Cup('CUPS', { speed }), men = Array.from({ length: n }, (_, i) => { const own = () => cup.members.find((p) => p.id === i + 1)?.play?.room, desk = { handle: (c, m) => cup.handle(c, m), get settings() { return cup.settings; }, get seats() { return own()?.seats || []; }, men: () => own()?.men() || [DEFAULT_PROFILE, DEFAULT_PROFILE], get g() { return own()?.g || { pitcher: -1, balls: 0, strikes: 0 }; } }, b = makeBot(desk, speed), log = [], send = b.conn.send; b.conn.send = (m) => { log.push(m); send.call(b.conn, m); }; b.conn.closeBot = null; cup.join(b.conn, b.profile, `t${i}`); return { conn: b.conn, log, id: i + 1, last: (t) => log.findLast((m) => m.type === t) }; });
   return { cup, men };
 }
 const legal = (cup, n) => {

@@ -283,27 +283,59 @@ function cleanPart(types, perks, part, def) {
   }
   return { type, perk: own(perks, part?.perk) ? part.perk : def.perk, bonus };
 }
-export function cleanProfile(p) {
-  const d = DEFAULT_PROFILE, l = p?.look || {};
-  const name = String(p?.name ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, 14) || d.name;
-  const pitcher = cleanPart(PITCHER_TYPES, PITCHER_PERKS, p?.pitcher, d.pitcher);
-  pitcher.slot = own(SLOTS, p?.pitcher?.slot) ? p.pitcher.slot : d.pitcher.slot;
-  Object.assign(pitcher, cleanMix(p?.pitcher, d.pitcher.pitches));
-  const hitter = cleanPart(HITTER_TYPES, HITTER_PERKS, p?.hitter, d.hitter);
-  hitter.stance = own(STANCES, p?.hitter?.stance) ? p.hitter.stance : d.hitter.stance; hitter.swing = own(SWINGS, p?.hitter?.swing) ? p.hitter.swing : d.hitter.swing;
+const cleanName = (v, d) => String(v ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, 14) || d;
+function cleanPitcher(p, d) {
+  const pitcher = cleanPart(PITCHER_TYPES, PITCHER_PERKS, p, d);
+  pitcher.slot = own(SLOTS, p?.slot) ? p.slot : d.slot;
+  return Object.assign(pitcher, cleanMix(p, d.pitches));
+}
+function cleanHitter(p, d) {
+  const hitter = cleanPart(HITTER_TYPES, HITTER_PERKS, p, d);
+  hitter.stance = own(STANCES, p?.stance) ? p.stance : d.stance; hitter.swing = own(SWINGS, p?.swing) ? p.swing : d.swing;
+  return hitter;
+}
+function cleanLook(l, d) {
   return {
-    name,
-    look: {
-      build: own(BUILDS, l.build) ? l.build : d.look.build, dance: own(CELEBRATIONS, l.dance) ? l.dance : d.look.dance, emote: own(CELEBRATIONS, l.emote) ? l.emote : d.look.emote,
-      body: own(BODIES, l.body) ? l.body : d.look.body,
-      outfit: !own(OUTFITS, l.outfit) ? d.look.outfit : OUTFITS[l.outfit].beast && !(own(BODIES, l.body) && BODIES[l.body].beast) ? 'trunks' : l.outfit,
-      two: hex(l.two, d.look.two), mark: own(MARKS, l.mark) ? l.mark : d.look.mark, tail: own(TAILS, l.tail) ? l.tail : d.look.tail,
-      helmet: own(HELMETS, l.helmet) ? l.helmet : d.look.helmet,
-      bat: own(BATS, l.bat) ? l.bat : d.look.bat,
-      skin: hex(l.skin, d.look.skin), primary: hex(l.primary, d.look.primary), secondary: hex(l.secondary, d.look.secondary), glow: hex(l.glow, d.look.glow),
-      number: Math.max(0, Math.min(99, Math.floor(Number(l.number ?? d.look.number)) || 0)),
-      throws: l.throws === 'L' ? 'L' : 'R', bats: l.bats === 'L' ? 'L' : 'R',
-    },
-    pitcher, hitter,
+    build: own(BUILDS, l.build) ? l.build : d.build, dance: own(CELEBRATIONS, l.dance) ? l.dance : d.dance, emote: own(CELEBRATIONS, l.emote) ? l.emote : d.emote,
+    body: own(BODIES, l.body) ? l.body : d.body,
+    outfit: !own(OUTFITS, l.outfit) ? d.outfit : OUTFITS[l.outfit].beast && !(own(BODIES, l.body) && BODIES[l.body].beast) ? 'trunks' : l.outfit,
+    two: hex(l.two, d.two), mark: own(MARKS, l.mark) ? l.mark : d.mark, tail: own(TAILS, l.tail) ? l.tail : d.tail,
+    helmet: own(HELMETS, l.helmet) ? l.helmet : d.helmet,
+    bat: own(BATS, l.bat) ? l.bat : d.bat,
+    skin: hex(l.skin, d.skin), primary: hex(l.primary, d.primary), secondary: hex(l.secondary, d.secondary), glow: hex(l.glow, d.glow),
+    number: Math.max(0, Math.min(99, Math.floor(Number(l.number ?? d.number)) || 0)),
+    throws: l.throws === 'L' ? 'L' : 'R', bats: l.bats === 'L' ? 'L' : 'R',
   };
 }
+export function cleanProfile(p) {
+  const d = DEFAULT_PROFILE, you = { name: cleanName(p?.name, d.name), look: cleanLook(p?.look || {}, d.look), pitcher: cleanPitcher(p?.pitcher, d.pitcher), hitter: cleanHitter(p?.hitter, d.hitter) };
+  const spot = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v)) || 0)), t = p?.team, crew = (list, n, make) => Array.from({ length: n }, (_, i) => make(Array.isArray(list) ? list[i] : null, i));
+  you.team = { bats: crew(t?.bats, LINEUP - 1, (m, i) => cleanMate(m, i, you, 'hitter')), arms: crew(t?.arms, BULLPEN - 1, (m, i) => cleanMate(m, i, you, 'pitcher')), bat: spot(t?.bat, LINEUP - 1), arm: spot(t?.arm, BULLPEN - 1) };
+  return you;
+}
+
+// ---- the rest of the team ----
+// You are the captain. Eight teammates bat with you and three more pitchers wait in the bullpen. team.bat and team.arm are your own places in the two orders.
+export const LINEUP = 9, BULLPEN = 4;
+const HOUSE = { hitter: ['Vance', 'Okoro', 'Reyes', 'Lind', 'Sato', 'Boone', 'Adeyemi', 'Cruz'], pitcher: ['Marsh', 'Hale', 'Ito'] };
+// A teammate nobody has edited yet looks like the captain's kind and wears the captain's uniform.
+function houseMate(id, you, part) {
+  const at = (set, n) => { const k = Object.keys(set); return k[n % k.length]; }, bat = part === 'hitter', n = bat ? id : id + 8, L = you.look, coats = L.body === 'human' ? SKINS.slice(0, 4) : [L.skin, ...(BODIES[L.body].coats || SKINS)];
+  const look = { ...L, helmet: ['visor', 'horns', 'halo', 'fin'].includes(L.helmet) ? 'cap' : L.helmet, skin: coats[(n + 1) % coats.length], number: [2, 13, 7, 34, 5, 21, 44, 18, 48, 27, 11][n], build: at(BUILDS, n * 2 + 1), dance: at(CELEBRATIONS, n * 5 + 1), emote: at(CELEBRATIONS, n * 7 + 3), throws: n === 9 ? 'L' : 'R', bats: n % 3 === 1 ? 'L' : 'R' };
+  const types = bat ? HITTER_TYPES : PITCHER_TYPES, type = at(types, id * 3 + 1), bonus = {}; let left = BONUS_POINTS; for (const k of Object.keys(types[type].stats).sort((a, b) => types[type].stats[b] - types[type].stats[a])) { bonus[k] = Math.min(left, 3, STAT_CAP - types[type].stats[k]); left -= bonus[k]; }
+  const skill = { type, perk: at(bat ? HITTER_PERKS : PITCHER_PERKS, id * 2 + 1), bonus };
+  return { name: HOUSE[part][id], look, [part]: Object.assign(skill, bat ? { stance: at(STANCES, id), swing: at(SWINGS, id) } : { slot: at(SLOTS, id), pitches: [...Object.values(MIXES)[(id + 1) % Object.keys(MIXES).length].pitches] }) };
+}
+function cleanMate(m, i, you, part) {
+  const top = HOUSE[part].length - 1, id = Number.isInteger(m?.id) && m.id >= 0 && m.id <= top ? m.id : i, house = houseMate(id, you, part), edited = m?.edited === true, look = cleanLook((edited && m.look) || house.look, house.look), kit = !(edited && m.look?.kit === false);
+  if (kit) Object.assign(look, { primary: you.look.primary, secondary: you.look.secondary, outfit: OUTFITS[you.look.outfit].beast && !BODIES[look.body].beast ? 'jersey' : you.look.outfit });
+  return { id, edited, name: edited ? cleanName(m.name, house.name) : house.name, look: { ...look, kit }, [part]: (part === 'hitter' ? cleanHitter : cleanPitcher)(m?.[part] || house[part], house[part]) };
+}
+// The batting order and the pitching staff, captain included. The first pitcher starts.
+const rosters = new WeakMap();
+export function roster(p) {
+  let r = rosters.get(p); if (r) return r; const { team: t } = p, put = (list, at, me) => { const a = [...list]; a.splice(at, 0, me); return a; }, me = { name: p.name, look: p.look, pitcher: p.pitcher, hitter: p.hitter, captain: true };
+  r = { bats: put(t.bats.map((m) => ({ ...m, pitcher: p.pitcher })), t.bat, me), arms: put(t.arms.map((m) => ({ ...m, hitter: p.hitter })), t.arm, me) }; rosters.set(p, r); return r;
+}
+// Who is on the mound and who is at the plate right now, by seat.
+export const facing = (players, s) => players.map((p, i) => (i === s.pitcher ? roster(p).arms[s.arm[i]] : roster(p).bats[s.up[i]]));

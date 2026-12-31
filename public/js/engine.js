@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { parkFor } from '/shared/parks.js';
 import { ballSkin } from './scenery.js';
 import { smoothPass, skyLight } from './polish.js';
-import { SKINS, BODIES, PITCHES, HITTER_TYPES, statsFor } from '/shared/data.js';
+import { SKINS, BODIES, PITCHES, HITTER_TYPES, statsFor, facing, roster, OUTFITS } from '/shared/data.js';
 import { BASES, WINDUP, SWING_LEAD,  MOUND_Z, pitchPos, simulateHit, fielderSpots, homeToFirst } from '/shared/physics.js';
 import { buildMap } from './maps.js';
 import { Figure, RIM, shapesFor } from './figure.js';
@@ -52,28 +52,47 @@ export class Engine {
   gloat(id) { if (!this.pitcher) return; this.emote = { id, t: this.now() }; this.moodT = null; this.pitcher.root.position.set(0, 0.24, MOUND_Z); this.pitcher.snap(POSE.stand); this.setMode('emote'); crowd(0.8); this.map.park.cheer(1.6); sfx.dance(); }
 
   // Shape the players while everyone is still in the lobby, a piece at a time, so the match starts without a hitch.
-  prepare(look) {
-    const key = [look.body, look.outfit, look.tail].join(); this.ready ??= new Set(); if (this.ready.has(key)) return; this.ready.add(key);
-    [...shapesFor(look, true), ...shapesFor(look, false), () => this.warm(look)].forEach((f, i) => setTimeout(f, 250 + i * 180));
+  prepare(profile) {
+    this.ready ??= new Set(); this.todo ??= []; const first = (k) => !this.ready.has(k) && this.ready.add(k);
+    for (const { look } of [...roster(profile).bats, ...roster(profile).arms]) { // the captain's own shapes are needed whatever happens, the rest follow in batting order
+      const s = OUTFITS[look.outfit].shape; if (first(['paint', look.outfit].join())) this.todo.push(() => this.warm(look)); if (first([look.body, s, look.tail].join())) this.todo.push(...shapesFor(look, true), ...shapesFor(look, false));
+    }
+    this.busy ??= setInterval(() => { if (this.batter && this.mode !== 'tour') return; const f = this.todo.shift(); if (f) f(); else { clearInterval(this.busy); this.busy = null; } }, 130);
   }
+  cool() { this.warmed?.forEach((f) => f.dispose()); this.warmed = this.ready = null; this.todo = []; } // back at the menu: let go of everything that was kept ready
   warm(look) { // let the graphics card get the paint ready in the background
-    if (this.batter) return; const ump = { ...look, body: 'human', outfit: 'jersey', helmet: 'cap', tail: 'none' }, f = [new Figure({ ...look, label: '' }, { bat: true, fine: true }), new Figure({ ...look, label: '' }, { glove: true, gear: true }), new Figure(ump, { gear: true })], g = new THREE.Group(); f.forEach((x) => { this.dress(x); g.add(x.root); });
+    const ump = { ...look, body: 'human', outfit: 'jersey', helmet: 'cap', tail: 'none' }, f = [new Figure({ ...look, label: '' }, { bat: true, fine: this.quality !== 'low' }), ...(this.warmed ? [] : [new Figure({ ...look, label: '' }, { glove: true, gear: true }), new Figure(ump, { gear: true })])], g = new THREE.Group(); f.forEach((x) => { this.dress(x); g.add(x.root); });
     const old = this.r.getRenderTarget(); this.r.setRenderTarget(this.composer.renderTarget1); this.r.compileAsync(g, this.cam, this.map.scene).catch(() => {}); this.r.setRenderTarget(old); (this.warmed ??= []).push(...f);
   }
 
   // ---- cast ----
-  clearCast() { if (this.warmed) { this.warmed.forEach((f) => f.dispose()); this.warmed = this.ready = null; } for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; this.fight = this.emote = null; this.bean = 0; this.enc = null; }
-  setCast(players, state) {
-    this.clearCast(); this.state = state; this.players = players; this.names = players.map((p) => p.name); const P = players[state.pitcher], B = players[1 - state.pitcher], put = (f, x, y, z, ry = 0) => { this.dress(f); f.root.position.set(x, y, z); f.root.rotation.y = ry; this.actors.add(f.root); return f; };
-    this.pHand = P.look.throws; this.bSide = B.look.bats === 'L' ? 1 : -1; this.stance = B.hitter.stance; this.swingKind = B.hitter.swing; this.speed = statsFor(HITTER_TYPES, B.hitter, B.look.build).speed; this.slot = P.pitcher.slot; this.dance = B.look.dance;
-    const hi = this.quality !== 'low', tag = (p) => ({ ...p.look, label: p.name });
-    this.pitcher = put(new Figure(tag(P), { mirror: this.pHand === 'L', glove: true, fine: hi, scale: 1.02 }), 0, 0.24, MOUND_Z);
-    this.batter = put(new Figure(tag(B), { mirror: B.look.bats === 'L', bat: true, fine: hi, scale: 1.02 }), this.bSide * 0.95, 0, 0, -this.bSide * Math.PI / 2);
-    const names = ['Vance', 'Okoro', 'Reyes', 'Lind', 'Sato', 'Boone', 'Adeyemi', 'Cruz'], tones = P.look.body === 'human' ? SKINS.slice(0, 4) : [P.look.skin, ...(BODIES[P.look.body].coats || [])], mate = (i) => ({ ...P.look, helmet: ['visor', 'horns', 'halo', 'fin'].includes(P.look.helmet) ? 'cap' : P.look.helmet, skin: tones[(i + 1) % tones.length], number: [2, 13, 7, 34, 5, 21, 44, 18][i], label: names[i], build: ['compact', 'slugger', 'balanced', 'compact', 'balanced', 'lanky', 'lanky', 'balanced'][i] }), spots = fielderSpots(this.map.map);
-    this.catcher = put(new Figure(mate(0), { glove: true, gear: true, fine: hi && !this.phone }), 0, 0, 1.75, Math.PI);
+  clearCast() { for (const f of [this.pitcher, this.batter, this.catcher, this.ump, this.show, ...this.field, ...this.runners]) f?.dispose(); this.pitcher = this.batter = this.catcher = this.ump = this.show = null; this.lostBat?.removeFromParent(); this.lostBat = null; this.moodT = null; this.field = []; this.runners = []; this.ball.visible = false; this.trail.count = 0; this.p = this.play = null; this.fight = this.emote = null; this.bean = 0; this.enc = null; }
+  put(f, x, y, z, ry = 0) { this.dress(f); f.root.position.set(x, y, z); f.root.rotation.y = ry; this.actors.add(f.root); return f; }
+  // teams: both captains with their batting orders and bullpens. players: the pitcher and the batter right now, by seat.
+  setCast(teams, state) {
+    this.clearCast(); this.state = state; this.teams = teams; this.names = teams.map((p) => p.name); const put = (...a) => this.put(...a), hi = this.quality !== 'low', tag = (p) => ({ ...p.look, label: p.name });
+    this.takeTurn(state);
+    const mates = roster(teams[state.pitcher]).bats.filter((q) => !q.captain), spots = fielderSpots(this.map.map);
+    this.catcher = put(new Figure(tag(mates[0]), { mirror: mates[0].look.throws === 'L', glove: true, gear: true, fine: hi && !this.phone }), 0, 0, 1.75, Math.PI);
     this.ump = put(new Figure({ body: 'human', helmet: 'cap', bat: 'ash', skin: SKINS[1], primary: '#20242e', secondary: '#4a5060', pants: '#5a606c', glow: '#8a90a0', number: 8, label: '' }, { gear: true }), 0.34, 0, 2.75, Math.PI);
-    this.spots = spots; this.field = spots.slice(2).map((q, i) => { const f = put(new Figure(mate(i + 1), { glove: true }), q.x, 0, q.z); f.root.lookAt(0, 0, 0); f.home = q; return f; });
-    this.runners = [0, 1, 2, 3].map((i) => { const f = put(new Figure({ ...tag(B), number: i ? [9, 27, 31][i - 1] : B.look.number, label: i ? ['Hale', 'Ito', 'Marsh'][i - 1] : B.name, build: i ? ['lanky', 'compact', 'slugger'][i - 1] : B.look.build }, { helmet: true }), 0, 0, 0); f.root.visible = false; return f; }); this.placeRunners(state.bases); this.map.park.drawBoard(this.names, state);
+    this.spots = spots; this.field = spots.slice(2).map((q, i) => { const f = put(new Figure(tag(mates[i + 1]), { mirror: mates[i + 1].look.throws === 'L', glove: true }), q.x, 0, q.z); f.root.lookAt(0, 0, 0); f.home = q; return f; });
+    this.placeRunners(state.bases); this.map.park.drawBoard(this.names, state);
+  }
+  // Bring the right pitcher and batter out. Only somebody new gets built; everyone else carries on. True when a new face has come out.
+  takeTurn(state) {
+    const p = state.pitcher, b = 1 - p, [arm, up] = [state.arm[p], state.up[b]], hi = this.quality !== 'low', tag = (q) => ({ ...q.look, label: q.name }), newP = !this.pitcher || this.pitcher.id !== arm, newB = !this.batter || this.batter.id !== up;
+    this.players = facing(this.teams, state); const P = this.players[p], B = this.players[b];
+    if (newP) { this.pitcher?.dispose(); this.pHand = P.look.throws; this.slot = P.pitcher.slot; this.pitcher = this.put(new Figure(tag(P), { mirror: this.pHand === 'L', glove: true, fine: hi, scale: 1.02 }), 0, 0.24, MOUND_Z); this.pitcher.id = arm; }
+    if (newB) { this.batter?.dispose(); this.bSide = B.look.bats === 'L' ? 1 : -1; this.stance = B.hitter.stance; this.swingKind = B.hitter.swing; this.dance = B.look.dance; this.batter = this.put(new Figure(tag(B), { mirror: B.look.bats === 'L', bat: true, fine: hi, scale: 1.02 }), this.bSide * 0.95, 0, 0, -this.bSide * Math.PI / 2); this.batter.id = up; }
+    this.speed = statsFor(HITTER_TYPES, B.hitter, B.look.build).speed; this.lineUp(state, up); return newP || newB;
+  }
+  // runners[0] is the batter once he runs, 1 to 3 stand on the bases. Empty bases hold the next batters, so they are ready in time.
+  lineUp(state, up) {
+    const order = roster(this.teams[1 - state.pitcher]).bats, want = [up, ...state.on], pool = [...this.runners], taken = new Set(want.filter((v) => v != null)), out = [];
+    const get = (id) => { const i = pool.findIndex((f) => f.id === id); if (i >= 0) return pool.splice(i, 1)[0]; const q = order[id], f = this.put(new Figure({ ...q.look, label: q.name }, { helmet: true }), 0, 0, 0); f.root.visible = false; f.id = id; return f; };
+    want.forEach((id, i) => { if (id != null) out[i] = get(id); });
+    want.forEach((id, i) => { if (id != null) return; const j = pool.findIndex((f) => !taken.has(f.id)); if (j >= 0) { out[i] = pool.splice(j, 1)[0]; return; } let k = up; do k = (k + 1) % order.length; while (taken.has(k)); taken.add(k); out[i] = get(k); });
+    pool.forEach((f) => f.dispose()); this.runners = out;
   }
   setState(s) { this.state = s; this.map.park.drawBoard(this.names, s); }
   placeRunners(b) { this.runners.forEach((f, i) => { f.run = null; f.tip(); f.root.visible = i > 0 && b[i - 1]; if (i > 0) { const a = BASES[i], c = BASES[(i + 1) % 4], k = 0.09; f.root.position.set(a[0] + (c[0] - a[0]) * k, 0, a[1] + (c[1] - a[1]) * k); f.root.lookAt(0, 0, MOUND_Z); } }); }
@@ -82,7 +101,7 @@ export class Engine {
   }
 
   // ---- pitch / swing / result ----
-  resetPitch(state) { const flow = this.p && !this.emote && !this.play && !this.fight && !this.bean && this.batter?.root.visible; this.stroll = flow ? this.now() : 0; this.fight = this.emote = null; this.bean = 0; this.enc = null; if (this.pitcher) { this.pitcher.root.position.set(0, 0.24, MOUND_Z); this.pitcher.root.rotation.set(0, 0, 0); this.pitcher.tip(); this.batter.tip(); this.batter.hold(true); this.batter.root.position.set(this.bSide * 0.95, 0, 0); this.batter.root.rotation.set(0, -this.bSide * Math.PI / 2, 0); this.catcher.root.position.set(0, 0, 1.75); this.catcher.root.rotation.set(0, Math.PI, 0); this.ump.root.position.set(0.34, 0, 2.75); this.ump.root.rotation.set(0, Math.PI, 0); } this.p = null; this.play = null; this.sw = null; this.hist = []; this.ball.visible = false; this.trail.count = 0; if (this.batter) { this.batter.root.visible = true; if (!flow) { this.batter.snap(STANCE_POSE[this.stance] || STANCE_POSE.even); this.pitcher.snap(POSE.lookIn); } } this.field.forEach((f) => { f.root.position.set(f.home.x, 0, f.home.z); f.root.lookAt(0, 0, 0); f.job = null; }); this.moodT = null; if (this.lostBat) { this.lostBat.removeFromParent(); this.lostBat = null; } if (this.batter?.bat) this.batter.bat.visible = true; if (state) { this.setState(state); this.placeRunners(state.bases); } }
+  resetPitch(state) { const fresh = !!state && !!this.batter && this.takeTurn(state), flow = !fresh && this.p && !this.emote && !this.play && !this.fight && !this.bean && this.batter?.root.visible; this.stroll = flow ? this.now() : 0; this.fight = this.emote = null; this.bean = 0; this.enc = null; if (this.pitcher) { this.pitcher.root.position.set(0, 0.24, MOUND_Z); this.pitcher.root.rotation.set(0, 0, 0); this.pitcher.tip(); this.batter.tip(); this.batter.hold(true); this.batter.root.position.set(this.bSide * 0.95, 0, 0); this.batter.root.rotation.set(0, -this.bSide * Math.PI / 2, 0); this.catcher.root.position.set(0, 0, 1.75); this.catcher.root.rotation.set(0, Math.PI, 0); this.ump.root.position.set(0.34, 0, 2.75); this.ump.root.rotation.set(0, Math.PI, 0); } this.p = null; this.play = null; this.sw = null; this.hist = []; this.ball.visible = false; this.trail.count = 0; if (this.batter) { this.batter.root.visible = true; if (!flow) { this.batter.snap(STANCE_POSE[this.stance] || STANCE_POSE.even); this.pitcher.snap(POSE.lookIn); } } this.field.forEach((f) => { f.root.position.set(f.home.x, 0, f.home.z); f.root.lookAt(0, 0, 0); f.job = null; }); this.moodT = null; if (this.lostBat) { this.lostBat.removeFromParent(); this.lostBat = null; } if (this.batter?.bat) this.batter.bat.visible = true; if (state) { this.setState(state); this.placeRunners(state.bases); } }
   startPitch(m, batting) { const p = m.pitch; this.p = { ...p, t0: this.now() + WINDUP + m.hold, read: m.read, batting, slow: m.sigH === 'sharpshooter', warp: m.sigH === 'comet' }; this.sw = null; this.play = null; this.hist = []; this.whooshed = false; this.caught = false; }
   pitchT() { return this.p ? this.now() - this.p.t0 : -9; }
   doSwing(t, x, y, power) { this.sw = { t, x, y, power }; sfx.swing(); }

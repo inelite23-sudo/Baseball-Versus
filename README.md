@@ -8,6 +8,7 @@ Double-click **START GAME.bat**. It starts the game server and opens http://loca
 
 - **Friend on the same Wi-Fi:** choose *Play a friend* and send them the invite link. If Windows asks, allow Node.js on private networks.
 - **Friend somewhere else:** host the game online (below) and share that address.
+- **Your team:** nine batters and four pitchers, each with their own look and skills. Set them up in the locker room under *Team*, and bring in relievers during a match with *Bullpen*.
 - **Series:** choose *Series* for a best of 3, 5 or 7 against a friend. The same setting is in the practice lobby.
 - **Three to twelve friends:** choose *Tournament* and share the one link. The host starts it, the draw is random, and one loss knocks you out. Anyone waiting can watch the live matches.
 - **Alone:** choose *Practice against the computer*.
