@@ -5,8 +5,8 @@ import { createGame } from '../server/index.js';
 import { Room } from '../server/room.js';
 import { makeBot } from '../server/bot.js';
 import { cleanProfile, styleMods, BONUS_POINTS, PITCHES, MIXES, MAPS, statsFor, PITCHER_TYPES , BODIES, OUTFITS, SKINS, become, surprise } from '../shared/data.js';
-import { WEATHER, BALLS, GRAVITY, AIR, SHAPES, DEFAULT_PARK, cleanPark, parkFor } from '../shared/parks.js';
-import { advance, walk, buildPitch, pitchPos, resolveSwing, SWING_LEAD } from '../shared/physics.js';
+import { WEATHER, BALLS, GRAVITY, AIR, SHAPES, DEFAULT_PARK, DEFAULT_SETTINGS, cleanPark, parkFor } from '../shared/parks.js';
+import { advance, walk, buildPitch, pitchPos, resolveSwing, SWING_LEAD, simulateHit, resolvePlay, CATCH_LOW } from '../shared/physics.js';
 
 test("stances and swings: only known ones, and the ring and power follow the choice", () => {
   const p = cleanProfile({ hitter: { stance: "constructor", swing: "__proto__" } }).hitter; assert.equal(p.stance, "even"); assert.equal(p.swing, "level");
@@ -154,4 +154,14 @@ test('stadium settings: only the host sets them, and custom stadiums are rebuilt
   room.handle(a, { type: 'settings', map: 'custom' }); assert.equal(room.settings.map, 'ringside', 'a custom stadium must come with one');
   room.handle(a, { type: 'settings', map: 'custom', custom: { name: 'Mine', fence: 90 }, weather: 'toString', ball: 'beach', time: 'night' }); assert.equal(room.settings.custom.fence, 90); assert.equal(room.settings.weather, 'clear'); assert.equal(room.settings.ball, 'beach'); assert.equal(room.settings.time, 'night'); room.handle(a, { type: 'settings', crowd: 'dinos', fill: 'full' }); room.handle(a, { type: 'settings', crowd: 'constructor', fill: 7 }); room.handle(b, { type: 'settings', crowd: 'frogs' }); assert.equal(room.settings.crowd, 'dinos'); assert.equal(room.settings.fill, 'full'); assert.equal(cleanPark({ crowd: 'robots' }).crowd, 'robots'); room.close();
   for (const map of [...Object.keys(MAPS), 'custom']) for (const weather in WEATHER) for (const ball in BALLS) { const p = parkFor({ map, custom: bad, weather, ball }); for (const k of ['g', 'drag', 'brk', 'legs', 'ev', 'reach', 'spread', 'mph', 'size', 'fence', 'wall']) assert.ok(Number.isFinite(p[k]), k); assert.ok(p.wind.every(Number.isFinite) && p.name && p.place && p.trait); }
+});
+
+test('a ball that has touched the ground is never a catch, and every catch is at knee height or above', () => {
+  let s = 11; const rng = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }, seen = { air: 0, ground: 0 };
+  for (let n = 0; n < 24000; n++) {
+    const map = parkFor({ ...DEFAULT_SETTINGS, map: Object.keys(MAPS)[n % Object.keys(MAPS).length] }), sim = simulateHit({ ev: 16 + rng() * 38, la: -25 + rng() * 75, phi: -45 + rng() * 90 }, map), p = resolvePlay(sim, map, 5, n % 7 === 0, [n % 2 === 0, false, n % 3 === 0], n % 3, rng);
+    const low = sim.pts.findIndex((q) => q[1] <= 0.05), i = Math.round(p.time / sim.DT); if (low >= 0) assert.ok(sim.bounceAt >= 0 && sim.bounceAt <= low, 'touching down is always noticed');
+    if (['Line out', 'Fly out', 'Pop out'].includes(p.how)) { seen.air++; assert.ok(p.at[1] >= CATCH_LOW, `${p.how} at ${p.at[1]}`); assert.ok(low < 0 || i < low, `${p.how} after it landed`); } else if (p.ground) seen.ground++;
+  }
+  assert.ok(seen.air > 2000 && seen.ground > 2000);
 });

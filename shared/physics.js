@@ -94,12 +94,13 @@ export function simulateHit(hit, map) {
   let vx = hit.ev * Math.cos(la) * Math.sin(ph), vy = hit.ev * Math.sin(la), vz = -hit.ev * Math.cos(la) * Math.cos(ph);
   const pts = [[x, y, z]]; let bounceAt = -1, hr = false, over = false, wallAt = -1;
   for (let i = 1; i < 60 * 14; i++) {
-    const v = Math.hypot(vx, vy, vz), air = y > 0.06 || vy > 0.1;
+    const v = Math.hypot(vx, vy, vz), air = y > 0.06 || Math.abs(vy) > 0.1; // still falling counts as in the air, so touching down is always noticed as a bounce
     if (air) {
       const w = bounceAt < 0 ? Math.min(1, y / 6) : 0;
       vx += (-map.drag * v * vx + map.wind[0] * w) * DT; vz += (-map.drag * v * vz + map.wind[1] * w) * DT;
       vy += (-map.g - map.drag * v * vy) * DT;
     } else {
+      if (bounceAt < 0) bounceAt = i;
       const k = Math.max(0, 1 - (3.2 * DT) / Math.max(0.01, Math.hypot(vx, vz)));
       vx *= k; vz *= k; vy = 0; y = 0.05;
     }
@@ -138,6 +139,8 @@ export const homeToFirst = (speed) => 4.55 - 0.1 * speed;
 
 const dist2 = (p, b) => Math.hypot(p[0] - b[0], p[2] - b[1]);
 
+export const CATCH_LOW = 0.6; // a ball in the air is only an out if it is caught at knee height or above, so nothing that looks grounded is called a catch
+const AIR_REACH = 1.6; // metres a fielder can stretch for a ball in the air
 // Decides what happens to a fair ball. bases: [first, second, third] booleans.
 export function resolvePlay(sim, map, speed, warp, bases, outs, rng) {
   const spots = fielderSpots(map), { pts, DT, bounceAt } = sim;
@@ -146,10 +149,10 @@ export function resolvePlay(sim, map, speed, warp, bases, outs, rng) {
   const limit = sim.over ? sim.wallAt : pts.length;
   outer: for (let i = 6; i < limit; i++) {
     const t = i * DT, p = pts[i], flew = bounceAt < 0 || i < bounceAt;
-    if (p[1] > 2.9) continue;
+    if (p[1] > 2.9 || (flew && p[1] < CATCH_LOW)) continue; // too high, or dropping in front of them: let it bounce, then play it off the ground
     for (let f = 0; f < 9; f++) {
       const s = spots[f], run = Math.max(0, t - s.react) * s.v * map.legs;
-      if (Math.hypot(p[0] - s.x, p[2] - s.z) <= 1.05 + run && !(f < 2 && t < 0.7 && !flew && Math.abs(p[0] - s.x) > 1.6)) { who = f; idx = i; break outer; }
+      if (Math.hypot(p[0] - s.x, p[2] - s.z) <= (flew ? AIR_REACH : 1.05) + run && !(f < 2 && t < 0.7 && !flew && Math.abs(p[0] - s.x) > 1.6)) { who = f; idx = i; break outer; }
     }
   }
   if (sim.over) return { result: '2B', bases: 2, by: null, time: sim.pts.length * DT, at: pts[pts.length - 1], rule: true };
