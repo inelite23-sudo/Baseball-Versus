@@ -77,7 +77,7 @@ const on = {
   pitch(m) { if (!G) return; if (G.pen) closePen(); Object.assign(G, { phase: 'flight', pitch: m, swung: false, charge: null, res: null }); G.state.energy = m.energy; G.state.stamina = m.stamina; G.state.armed = [false, false]; engine.res = null; engine.startPitch(m, !pitching()); renderHud(); if (pitching() && m.pitch.perfect) sfx.ace(m.hot); },
   result(m) {
     if (!G) return; G.res = m; G.shown = G.gloat = false; engine.result(m); G.phase = 'result'; renderHud();
-    const p = G.pitch?.pitch, wait = p ? Math.max(0, p.T + 0.1 - engine.pitchT()) : 0, d = m.kind === 'play' ? wait + m.play.time + (m.play.bases || !m.play.arrive ? 0.1 : 0.5) : m.kind === 'foul' ? wait + 0.35 : wait;
+    const p = G.pitch?.pitch, wait = p ? Math.max(0, p.T + 0.1 - engine.pitchT()) : 0, P = m.play, d = m.kind === 'play' ? wait + (P.relay || P.outAt || P.off || P.tagOut ? (P.relay?.arrive ?? P.arrive) + 0.1 : P.tags ? P.time + Math.max(...Object.values(P.tags)) : P.time + (P.bases || !P.arrive ? 0.1 : 0.5)) : m.kind === 'foul' ? wait + 0.35 : wait;
     G.reveal = setTimeout(() => reveal(m), d * 1000); if (m.read) G.cardT = setTimeout(() => swingCard(m), wait * 1000);
   },
   emote(m) { if (!G || G.phase !== 'result') return; clearTimeout(G.cardT); H.swing.hidden = true; G.gloat = true; $('#banner').className = ''; engine.gloat(m.id); toast(`${G.men[m.seat].name}: ${D.CELEBRATIONS[m.id].name}`); renderHud(); },
@@ -142,7 +142,8 @@ function reveal(m) {
       const why = m.notes?.hit.slice(0, 2).join(', '), info = [`${m.evMph} mph off the bat`, P.bases && !P.infield ? `${m.ft} ft` : '', score, why].filter(Boolean).join(' · ');
       if (P.result === 'HR') { sfx.hr(); crowd(1); return say(m.runs === 4 ? 'Grand slam' : 'Home run', `${m.ft} ft · ${m.evMph} mph off the bat${m.runs > 1 ? ` · ${m.runs} runs` : ''}${why ? ` · ${why}` : ''}`, { long: true, color: gold }); }
       if (P.bases) { sfx.hit(); crowd(0.7); return say(P.rule ? 'Ground-rule double' : ['', 'Single', 'Double', 'Triple'][P.bases], info, { color: good }); }
-      sfx.out(); return say(P.how, [`To ${P.by}`, score, t, m.notes?.bad.length ? 'Not your pitch' : m.notes?.pitch[0]].filter(Boolean).join(' · '), { color: bad });
+      const ups = (m.moves || []).filter(([a, b]) => a && b > a && b < 4 && P.tags?.[a]).map(([, b]) => (b === 3 ? 'Runner takes third' : 'Runner takes second')), where = P.tagOut ? `Caught by ${P.by}, runner thrown out at ${['', 'second', 'third', 'home'][P.tagOut]}` : P.off ? `Caught by ${P.by}, runner caught off ${['', 'first', 'second', 'third'][P.off]}` : P.chain ? P.chain.join(' to ') : `To ${P.by}`;
+      sfx.out(); if (P.result === 'DP') crowd(0.8); return say(P.how, [where, score, ...ups, t, m.notes?.bad.length ? 'Not your pitch' : m.notes?.pitch[0]].filter(Boolean).join(' · '), { color: bad });
     }
   }
 }
@@ -193,7 +194,7 @@ function help() {
     h('dt', {}, 'Stance and swing'), h('dd', {}, 'Pick how you stand and how you swing in the locker room. Each one gives a little and costs a little. Your opponent can see your stance, so they may pitch around it.'),
     h('dt', {}, 'Traits'), h('dd', {}, 'Every type has a strength that switches on in the right moment, and you pick one more in the locker room. Active ones glow at the top of the screen.'),
     h('dt', {}, 'Hit by a pitch'), h('dd', {}, 'You can take your base or charge the mound. Jabs stop haymakers, blocks stop jabs, haymakers break blocks.'),
-    h('dt', {}, 'Fielding'), h('dd', {}, 'Fielders and runners play on their own. You only ever control the pitcher or the hitter.')), h('div.acts', {}, h('button.btn.go', { onclick: closeModal }, 'Got it')));
+    h('dt', {}, 'Fielding'), h('dd', {}, 'Fielders and runners play on their own. You only ever control the pitcher or the hitter. With a runner on first, a grounder can become a double play if both throws beat the runners, so slow runners and slow hitters are at risk. On a deep fly ball runners wait for the catch and then try for the next base. A strong throw can catch them.')), h('div.acts', {}, h('button.btn.go', { onclick: closeModal }, 'Got it')));
 }
 // ---------- pitch mixes ----------
 let mixes = []; try { mixes = JSON.parse(localStorage.getItem('bv-mixes')).filter((m) => m?.name).slice(0, 6).map((m) => ({ name: String(m.name).slice(0, 16), ...D.cleanMix(m, D.DEFAULT_PROFILE.pitcher.pitches) })); } catch { mixes = []; }

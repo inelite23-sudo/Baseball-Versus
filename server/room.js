@@ -1,5 +1,5 @@
 import { WEATHER, BALLS, TIMES, CROWDS, FILLS, DEFAULT_SETTINGS, cleanPark, parkFor } from '../shared/parks.js';
-import { MAPS, TEMPOS, INNINGS, SERIES, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, styleMods, cleanProfile, facing, LINEUP, BULLPEN } from '../shared/data.js';
+import { roster, MAPS, TEMPOS, INNINGS, SERIES, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, styleMods, cleanProfile, facing, LINEUP, BULLPEN } from '../shared/data.js';
 import { hitterMods, pitcherMods, situation } from '../shared/traits.js';
 import { Brawl } from './brawl.js';
 import { buildPitch, resolveSwing, simulateHit, resolvePlay, advance, walk, isStrike, isPainted, homeToFirst, WINDUP } from '../shared/physics.js';
@@ -228,7 +228,7 @@ export class Room {
         if (hit.foul) { out.kind = 'foul'; this.gain(bat, 6); if (g.strikes < 2) g.strikes++; ms = 2300; }
         else {
           const sim = simulateHit(hit, map);
-          const play = resolvePlay(sim, map, stats.speed, g.sigH === 'comet', g.bases, g.outs, this.rng);
+          const play = resolvePlay(sim, map, stats.speed, g.sigH === 'comet', g.bases, g.outs, this.rng, this.legs(bat));
           const end = play.at, far = Math.hypot(end[0], end[2]);
           out.kind = 'play'; out.play = play; out.ft = Math.round(far * 3.281); out.evMph = Math.round(hit.ev * 2.237);
           const adv = advance(play, g.bases, g.outs, stats.speed);
@@ -237,7 +237,7 @@ export class Room {
           const L = g.stats[bat]; L.topEv = Math.max(L.topEv, out.evMph);
           if (play.bases) { L.hits++; this.gain(bat, 14 + play.bases * 5); if (play.result === 'HR') { L.hr++; L.far = Math.max(L.far, out.ft); } }
           else this.gain(P, play.result === 'DP' ? 28 : 14);
-          ms = (Math.max(play.time, Math.min(play.arrive || 0, play.time + 2.4)) + (play.result === 'HR' ? 8.2 : 1.9)) * 1000; // homers get a trot home and a dance
+          ms = (Math.max(play.time, Math.min(play.arrive || 0, play.time + 2.4), play.relay?.arrive || 0, ...Object.values(play.tags || {}).map((s) => play.time + s)) + (play.result === 'HR' ? 8.2 : 1.9)) * 1000; // homers get a trot home and a dance
           endBatter();
         }
       }
@@ -276,6 +276,7 @@ export class Room {
     if (winner >= 0) { this.gain(winner, 40); g.stats[winner].ko++; const l = 1 - winner; g.dazed[l] = DAZED; if (l === g.pitcher) g.stamina[l] = Math.max(0, g.stamina[l] - 15); }
     this.all({ type: 'fought', winner, hp, state: this.state() }); this.after(5200, () => this.nextPitch());
   }
+  legs(i) { const bats = roster(this.seats[i].profile).bats; return this.g.on.map((n) => { const p = bats[n]; return p ? statsFor(HITTER_TYPES, p.hitter, p.look.build).speed : 5; }); } // how fast the runner on each base is
   score(i, runs) { const g = this.g; g.score[i] += runs; g.stats[i].runs += runs; const f = g.frames[i]; f[g.inning - 1] = (f[g.inning - 1] || 0) + runs; }
   afterPlay() {
     const g = this.g, N = this.settings.innings, [home, away] = g.score;

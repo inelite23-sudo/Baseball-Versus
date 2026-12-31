@@ -117,7 +117,8 @@ export class Engine {
     this.burst(this.play.from, 40 + hard * 90, 3 + hard * 9, [this.players[1 - this.state0.pitcher].look.glow, '#fff', '#ffcf7a'], 0.6);
     if (m.kind !== 'play') return; this.setMode('play'); const pl = m.play; crowd(pl.result === 'HR' ? 1 : pl.bases ? 0.5 : 0.25); this.map.park.cheer(pl.result === 'HR' ? 2.2 : pl.bases ? 1.1 : 0.5);
     this.sendRunners(m.moves, pl); if (pl.who >= 2) { const f = this.field[pl.who - 2]; f.job = { x: pl.at[0], z: pl.at[2], t: pl.time }; }
-    if (pl.throwTo && pl.arrive) { const b = BASES[pl.throwTo], c = this.field.filter((f, i) => i + 2 !== pl.who).sort((p, q) => Math.hypot(p.home.x - b[0], p.home.z - b[1]) - Math.hypot(q.home.x - b[0], q.home.z - b[1]))[0]; c.job = { x: b[0], z: b[1], t: Math.min(pl.arrive - 0.15, 2.2), cover: true }; }
+    if (pl.throwTo && pl.arrive && !pl.self && pl.cover !== 1) { const b = BASES[pl.throwTo], c = pl.cover ? this.field[pl.cover - 2] : this.field.filter((f, i) => i + 2 !== pl.who).sort((p, q) => Math.hypot(p.home.x - b[0], p.home.z - b[1]) - Math.hypot(q.home.x - b[0], q.home.z - b[1]))[0]; c.job = { x: b[0], z: b[1], t: Math.min(pl.arrive - 0.15, 2.2), cover: true, end: pl.arrive + 0.5 }; }
+    if (pl.relay) { const b = BASES[pl.relay.to], from = BASES[pl.throwTo % 4]; this.field[pl.relay.cover - 2].job = { x: b[0], z: b[1], t: Math.min(pl.relay.arrive - 0.15, 2.4), cover: true, end: pl.relay.arrive + 0.5, look: from }; }
   }
   // ---- charging the mound ----
   startBrawl(intro) { // seats keep their figures: the pitcher and the hitter
@@ -170,7 +171,9 @@ export class Engine {
     for (const [from, to] of moves) {
       const f = this.runners[from]; if (from === 0) bat = true;
       if (to === from) continue; const out = to < 0, end = out ? from + 1 : to; if (out && from === 0 && pl && !pl.ground) { bat = false; continue; }
-      f.run = { from, to: end, t0: t0 + (from ? 0.05 : pl ? 0.42 : 0.3), per: pl ? (pl.result === 'HR' ? h1 * 0.5 : h1 * 0.93) : 1.6, out, end: out ? (pl?.arrive ?? 9) + 0.3 : 0 }; f.root.visible = true;
+      const tag = from && pl?.tags?.[from], by = !out ? 0 : (from === 0 && pl?.relay ? pl.relay.arrive : pl?.arrive) ?? 9, wait = tag ? pl.time + 0.1 : from ? 0.05 : pl ? 0.42 : 0.3;
+      let per = tag ? tag - 0.1 : pl ? (pl.result === 'HR' ? h1 * 0.5 : h1 * 0.93) : 1.6; if (out && pl && !tag) per = Math.max(per, by - wait + 0.12); // someone who is out never looks safe
+      f.run = { from, to: end, t0: t0 + wait, per, out, tag: !!tag, off: pl?.off === from ? by : 0, lead: from ? 0.09 : 0, end: out ? by + 0.3 : 0 }; f.root.visible = true;
     }
     if (bat) this.hideBat = t0 + (pl ? 0.42 : 0.3);
   }
@@ -251,8 +254,11 @@ export class Engine {
       if (!this.play.begun) this.begin(); const P = this.play, pl = P.m.play, h = now - P.at, i = h / P.sim.DT, last = P.sim.pts.length - 1; show = true;
       const at = (k) => { const a = P.sim.pts[Math.min(last, Math.floor(k))], b = P.sim.pts[Math.min(last, Math.floor(k) + 1)], f = k % 1, w = Math.max(0, 1 - k / 12); return [0, 1, 2].map((q) => a[q] + (b[q] - a[q]) * f + (P.from[q] - P.sim.pts[0][q]) * w); };
       if (pl && pl.by && h > pl.time) {
-        const who = pl.who >= 2 ? this.field[pl.who - 2] : pl.who === 0 ? this.pitcher : C, go = pl.time + THROW, b = pl.throwTo && BASES[pl.throwTo];
-        if (b && h > go) { if (!P.rel) P.rel = who.handWorld('R', v3([0, 0, 0])).toArray(); const k = clamp((h - go) / Math.max(0.2, pl.arrive - go), 0, 1), D = Math.hypot(b[0] - pl.at[0], b[1] - pl.at[2]); pos.set(P.rel[0] + (b[0] - P.rel[0]) * k, P.rel[1] + (1.35 - P.rel[1]) * k + Math.sin(k * Math.PI) * D * 0.045, P.rel[2] + (b[1] - P.rel[2]) * k); if (k >= 1 && !P.thud) { P.thud = 1; sfx.mitt(); } }
+        const who = pl.who >= 2 ? this.field[pl.who - 2] : pl.who === 0 ? this.pitcher : C, go = this.letGo(pl), b = pl.throwTo && !pl.self && BASES[pl.throwTo % 4], R = pl.relay, rgo = R && pl.arrive + THROW;
+        if (R && h > pl.arrive) { // the second throw of a double play
+          const c = pl.cover >= 2 ? this.field[pl.cover - 2] : C, z = BASES[R.to]; if (!P.turn) { P.turn = 1; sfx.mitt(); }
+          if (h < rgo) c.handWorld(h > rgo - 0.3 ? 'R' : 'L', pos); else { if (!P.rel2) P.rel2 = c.handWorld('R', v3([0, 0, 0])).toArray(); const k = clamp((h - rgo) / Math.max(0.2, R.arrive - rgo), 0, 1), A = P.rel2; pos.set(A[0] + (z[0] - A[0]) * k, A[1] + (1.35 - A[1]) * k + Math.sin(k * Math.PI) * 0.9, A[2] + (z[1] - A[2]) * k); if (k >= 1 && !P.thud2) { P.thud2 = 1; sfx.mitt(); } }
+        } else if (b && h > go) { if (!P.rel) P.rel = who.handWorld('R', v3([0, 0, 0])).toArray(); const k = clamp((h - go) / Math.max(0.2, pl.arrive - go), 0, 1), D = Math.hypot(b[0] - pl.at[0], b[1] - pl.at[2]); pos.set(P.rel[0] + (b[0] - P.rel[0]) * k, P.rel[1] + (1.35 - P.rel[1]) * k + Math.sin(k * Math.PI) * D * 0.045, P.rel[2] + (b[1] - P.rel[2]) * k); if (k >= 1 && !P.thud) { P.thud = 1; sfx.mitt(); } }
         else { who.handWorld(b && h > go - 0.3 ? 'R' : 'L', pos); if (!P.grab) { P.grab = 1; sfx.mitt(); } }
       } else pos.set(...at(i));
       if (pl?.result === 'HR' && h > pl.time * 0.72) { P.fw = P.fw || 0; if (now > P.fw) { P.fw = now + 0.22; const F = this.map.map.fence, a = (Math.random() - 0.5) * 1.3; this.burst([Math.sin(a) * F, 28 + Math.random() * 34, -Math.cos(a) * F], 110, 22, [FIREWORKS[Math.floor(Math.random() * 5)], '#fff'], 1.7); } }
@@ -276,14 +282,18 @@ export class Engine {
       const o = f.root.position, px = o.x, pz = o.z, j = hit && f.job, main = j && !j.cover; let tx = f.home.x, tz = f.home.z, pose = E ? POSE.arms : p && pt > -0.6 ? POSE.ready : i % 3 === 1 ? POSE.wait : POSE.stand, rate = 7, face = null;
       f.gaze = watch || (p ? mound : plate);
       if (j) { const k = clamp((h - 0.25) / Math.max(0.3, j.t - 0.25), 0, 1), e = k < 0.12 ? (k * k) / 0.24 : k - 0.06 * (1 - k) / 0.88; tx += (j.x - tx) * e; tz += (j.z - tz) * e; }
-      else if (hit && h > 0.4) { const k = Math.min(1, (h - 0.4) / 3) * 0.1; tx += (pos.x - tx) * k; tz += (pos.z - tz) * k; }
+      if (main && pl.self && h > pl.time) { const b = BASES[pl.throwTo], k = clamp((h - pl.time) / Math.max(0.3, pl.arrive - pl.time), 0, 1); tx += (b[0] - tx) * k; tz += (b[1] - tz) * k; }
+      if (!j && hit && h > 0.4) { const k = Math.min(1, (h - 0.4) / 3) * 0.1; tx += (pos.x - tx) * k; tz += (pos.z - tz) * k; }
       o.set(tx, 0, tz); const moved = Math.hypot(tx - px, tz - pz), speed = Math.min(9, moved / Math.max(dt, 1e-3)); f.vel = (f.vel || 0) + (speed - (f.vel || 0)) * Math.min(1, dt * 10); if (moved < 3) f.ph = (f.ph || i * 0.3) + moved / (1.1 + f.vel * 0.29);
       if (f.vel > 0.9 && hit) { pose = runAt(f.ph, clamp(f.vel / 6.5, 0.25, 1)); rate = 24; face = j ? [j.x, j.z] : [pos.x, pos.z]; }
       if (main) {
         const left = pl.time - h, high = pl.at[1] > 1.55; if (left < 0.28 && left > -0.12) { pose = pl.ground || pl.at[1] < 0.5 ? POSE.scoop : high ? POSE.high : POSE.chest; rate = 16; face = [this.play.from[0], this.play.from[2]]; }
-        if (left <= -0.12 && pl.throwTo) { const b = BASES[pl.throwTo], q = h - pl.time - THROW; if (q < 0.9) { f.play(this.rooted(throwAt(Math.max(-0.3, q))), t, dt, 'throw'); face = [b[0], b[1]]; pose = null; } }
+        if (left <= -0.12 && pl.throwTo && !pl.self) { const b = BASES[pl.throwTo % 4], q = h - this.letGo(pl); if (q < 0.9) { f.play(this.rooted(throwAt(Math.max(-0.3, q))), t, dt, 'throw'); face = [b[0], b[1]]; pose = null; } }
         else if (left <= -0.12) pose = pl.bases ? POSE.stand : POSE.arms;
-      } else if (j && h > j.t - 0.1) { pose = pl.arrive && h < pl.arrive + 0.5 ? POSE.stretch : POSE.stand; rate = 9; face = [pl.at[0], pl.at[2]]; }
+      } else if (j && h > j.t - 0.1) {
+        pose = h < j.end ? POSE.stretch : POSE.stand; rate = 9; face = j.look || [pl.at[0], pl.at[2]];
+        if (pl.relay && i + 2 === pl.cover && h > pl.arrive) { const q = h - pl.arrive - THROW; face = BASES[pl.relay.to]; if (q < 0.9) { f.play(this.rooted(throwAt(Math.max(-0.3, q))), t, dt, 'throw'); pose = null; } else pose = POSE.stand; }
+      }
       if (!hit) face = [0, 0]; else if (!face) face = [pos.x, pos.z]; const want = Math.atan2(face[0] - tx, face[1] - tz); let d = want - f.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); f.root.rotation.set(0, f.root.rotation.y + d * Math.min(1, dt * 11), 0);
       if (pose) f.ease(pose, t + i, dt, rate);
     });
@@ -291,7 +301,9 @@ export class Engine {
     if (hit && pl.result === 'HR' && h > pl.time + 0.4) return this.stepEncore(now, t, dt, h);
     this.runners.forEach((f, i) => {
       if (!f.root.visible) return; const r = f.run; f.gaze = watch && !r ? watch : r ? null : mound; if (!r) return f.ease(p ? POSE.lead : POSE.wait, t + i, dt, 6);
-      const raw = Math.max(0, now - r.t0) / r.per, len = r.to - r.from, k = raw < 0.3 ? (raw * raw) / 0.6 : raw - 0.15 + 0.15 * clamp((raw - 0.3) / Math.max(0.2, len - 0.3), 0, 1), q = Math.min(r.to, r.from + k), a = Math.floor(Math.min(q, r.to - 1e-4)), A = BASES[a % 4], Bn = BASES[(a + 1) % 4], u = q - a, o = f.root.position, px = o.x, pz = o.z;
+      if (r.tag && now < r.t0) { const b = BASES[r.from], w = Math.min(1, dt * 3), o = f.root.position; o.x += (b[0] - o.x) * w; o.z += (b[1] - o.z) * w; return f.ease(POSE.lead, t + i, dt, 6); } // back on the bag, waiting for the catch
+      if (r.off) { const b = BASES[r.from], c = BASES[(r.from + 1) % 4], u = Math.min(1, (now - r.t0) / (r.off + 0.1)), k = 0.09 * (1 - u) + 0.13 * Math.sin(Math.PI * u), o = f.root.position, px = o.x, pz = o.z; o.set(b[0] + (c[0] - b[0]) * k, 0, b[1] + (c[1] - b[1]) * k); const m = Math.hypot(o.x - px, o.z - pz); if (m > 1e-4) f.root.rotation.set(0, Math.atan2(o.x - px, o.z - pz), 0); f.ph = (f.ph || 0) + m / 2; f.ease(u < 1 ? runAt(f.ph, 0.8) : POSE.hips, t, dt, 20); if (now - this.play.at > r.end) f.root.visible = false; return; } // caught too far off the bag
+      const raw = Math.max(0, now - r.t0) / r.per, len = r.to - r.from, k = raw < 0.3 ? (raw * raw) / 0.6 : raw - 0.15 + 0.15 * clamp((raw - 0.3) / Math.max(0.2, len - 0.3), 0, 1), q = Math.min(r.to, r.from + Math.max(r.tag ? 0 : r.lead, k)), a = Math.floor(Math.min(q, r.to - 1e-4)), A = BASES[a % 4], Bn = BASES[(a + 1) % 4], u = q - a, o = f.root.position, px = o.x, pz = o.z;
       // rounding a base bows the path outward, the way runners really turn
       const nx = -(Bn[1] - A[1]) / 27.4, nz = (Bn[0] - A[0]) / 27.4, bow = len > 1 ? -Math.sin(u * Math.PI) * 1.7 : 0; o.set(A[0] + (Bn[0] - A[0]) * u + nx * bow, 0, A[1] + (Bn[1] - A[1]) * u + nz * bow);
       const moved = Math.hypot(o.x - px, o.z - pz), done = q >= r.to; if (moved > 1e-4 && moved < 3) { const w = Math.atan2(o.x - px, o.z - pz); let d = w - f.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); f.root.rotation.set(0, f.root.rotation.y + d * Math.min(1, dt * (raw < 0.1 ? 30 : 12)), 0); }
@@ -301,6 +313,7 @@ export class Engine {
     });
   }
   along(pose, z) { const p = Float32Array.from(pose); for (const k of ['pel', 'hR', 'hL', 'fR', 'fL']) p[AT[k] + 2] += z; return p; } // the pitcher ends up a stride in front of the rubber
+  letGo(pl) { const b = pl.throwTo && BASES[pl.throwTo % 4]; return pl.tags ? Math.max(pl.time + THROW, pl.arrive - Math.hypot(b[0] - pl.at[0], b[1] - pl.at[2]) / 30) : pl.time + THROW; } // when the fielder's throw leaves his hand: on a deep fly he has to stop and turn first
   rooted(p) { const q = Float32Array.from(p), z = q[AT.pel + 2]; for (const k of ['pel', 'hR', 'hL', 'fR', 'fL']) q[AT[k] + 2] -= z; return q; }
   dropBat() { const b = this.batter.bat; if (!b) return; const m = new THREE.Mesh(b.geometry, b.material); b.getWorldPosition(m.position); b.getWorldQuaternion(m.quaternion); m.scale.setScalar(1.02); m.castShadow = true; this.actors.add(m); this.lostBat = m; this.batV = v3([this.bSide * 1.1, 1.1, 0.5]); this.batW = v3([Math.random() * 2 - 1, 0.6, this.bSide]).normalize(); }
   stepBat(dt) { const m = this.lostBat; if (!m || !this.batV) return; this.batV.y -= 9 * dt; m.position.addScaledVector(this.batV, dt); m.rotateOnWorldAxis(this.batW, dt * 5); if (m.position.y < 0.05) { m.position.y = 0.04; this.batV = null; const d = v3([0, 1, 0]).applyQuaternion(m.quaternion); d.y = 0; m.quaternion.setFromUnitVectors(v3([0, 1, 0]), d.lengthSq() > 1e-3 ? d.normalize() : v3([1, 0, 0])); } }
@@ -317,7 +330,8 @@ export class Engine {
         e = [b.x * 0.3, 8 + b.y * 0.12, 15 + b.z * 0.5]; l = [b.x, b.y * 0.85 + 0.5, b.z]; f = 44; k = 4.2; const pl = this.play?.m.play, h = this.play ? now - this.play.at : 0;
         if (pl?.result === 'HR' && this.enc?.home) { const s = now - this.enc.home; e = [Math.sin(s * 0.35) * 2.4, 1.75, -6.4]; l = [0, 1.05 + this.runners[0].root.position.y * 0.45, 0]; f = 32; k = 4; }
         else if (pl?.result === 'HR' && h > pl.time + 0.4) { const r = this.runners.find((q) => q.run?.from === 0 && q.root.visible); if (r) { if (!this.enc?.cut) { (this.enc ??= { t: now }).cut = 1; this.snap = true; } const o = r.root.position, m = Math.hypot(o.x, o.z + 19.4) || 1; e = [o.x * (1 - 6.5 / m), 1.9, (o.z + 19.4) * (1 - 6.5 / m) - 19.4]; l = [o.x, 1.15, o.z]; f = 34; k = 5; } } // trot round the bases with the hitter
-        else if (pl?.by && h > pl.time - 1.1) { const c = h < pl.time + THROW ? pl.at : b.toArray(), y = Math.max(1, c[1] * 0.8), d = Math.hypot(e[0] - c[0], 5 - y, e[2] - c[2]); e[1] = 5; l = [c[0], y, c[2]]; f = clamp((2 * Math.atan(3.1 / d) * 180) / Math.PI, 7, 44); k = 6; } // push in on the fielder
+        else if (pl?.tags && h > pl.time + 0.3) { const x = pl.at[0] * 0.12; e = [x, 13, 15]; l = [x, 0, -19]; f = 52; k = 3.4; } // runners tagging up: pull back so everyone on the bases is in the picture
+        else if (pl?.by && h > pl.time - 1.1) { const c = h < this.letGo(pl) ? pl.at : b.toArray(), y = Math.max(1, c[1] * 0.8), d = Math.hypot(e[0] - c[0], 5 - y, e[2] - c[2]); e[1] = 5; l = [c[0], y, c[2]]; f = clamp((2 * Math.atan(3.1 / d) * 180) / Math.PI, 7, 44); k = 6; } // push in on the fielder
         break;
       }
       case 'brawl': { const w = this.fight, T = w ? now - w.t0 : 9, z = this.batter ? this.batter.root.position.z : -17.5; if (w?.intro && T < w.intro - 0.5) { e = [5.2, 1.7, z + 3.4]; l = [0, 1.3, z - 1.5]; f = 40; k = 6; } else { e = w?.out ? [4.4, 2.3, -16.6] : [4.3, 1.75, -17.5]; l = [0, w?.out ? 0.95 : 1.28, -17.5]; f = 34; k = 3.4; } break; }

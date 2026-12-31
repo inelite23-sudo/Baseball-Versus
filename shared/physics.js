@@ -141,8 +141,10 @@ const dist2 = (p, b) => Math.hypot(p[0] - b[0], p[2] - b[1]);
 
 export const CATCH_LOW = 0.6; // a ball in the air is only an out if it is caught at knee height or above, so nothing that looks grounded is called a catch
 const AIR_REACH = 1.6; // metres a fielder can stretch for a ball in the air
-// Decides what happens to a fair ball. bases: [first, second, third] booleans.
-export function resolvePlay(sim, map, speed, warp, bases, outs, rng) {
+export const legTime = (speed) => 3.75 - 0.09 * speed; // seconds for a runner to get from one base to the next
+const PIVOT = 1.68; // seconds from the ball reaching second to it reaching first, on an average turn
+// Decides what happens to a fair ball. bases: [first, second, third] booleans. legs: the speed of the runner on each base.
+export function resolvePlay(sim, map, speed, warp, bases, outs, rng, legs = [5, 5, 5]) {
   const spots = fielderSpots(map), { pts, DT, bounceAt } = sim;
   if (sim.hr) return { result: 'HR', bases: 4, by: null, time: sim.pts.length * DT, at: pts[pts.length - 1] };
   let who = -1, idx = pts.length - 1;
@@ -164,13 +166,21 @@ export function resolvePlay(sim, map, speed, warp, bases, outs, rng) {
   const at = pts[idx], caught = bounceAt < 0 || idx < bounceAt, name = spots[who].pos, deep = Math.hypot(at[0], at[2]);
   if (caught) {
     const label = sim.pts.slice(0, idx).some((p) => p[1] > 5) ? (deep < 45 ? 'Pop out' : 'Fly out') : 'Line out';
-    return { result: 'OUT', how: label, by: name, who, time: tField, at, sacFly: outs < 2 && bases[2] && deep > 62 };
+    const out = { result: 'OUT', how: label, by: name, who, time: tField, at };
+    return outs > 1 || !bases.some(Boolean) ? out : who < 6 ? doubledOff(out, bases, rng) : tagUp(out, bases, legs, rng);
   }
   const h1 = homeToFirst(speed) * (warp ? 0.62 : 1), infield = who < 6;
   const throwT = (b) => tField + (infield ? 0.62 : 0.85) + dist2(at, BASES[b]) / (infield ? 36 : 33) + (dist2(at, BASES[b]) > 60 ? 0.35 : 0);
   if (infield && throwT(1) < h1) {
-    const dp = bases[0] && outs < 2 && !warp && throwT(2) < 2.6 && rng() < 0.75 - speed * 0.035;
-    return { result: dp ? 'DP' : 'OUT', how: dp ? 'Double play' : 'Ground out', by: name, who, time: tField, at, throwTo: dp ? 2 : 1, arrive: throwT(dp ? 2 : 1), ground: true };
+    const out = { result: 'OUT', how: 'Ground out', by: name, who, time: tField, at, throwTo: 1, arrive: throwT(1), ground: true };
+    if (!bases[0] || outs > 1) return out;
+    // Runner on first: race the throw against him, then the second throw against the hitter. With the bases full the pitcher goes home first.
+    const turn = PIVOT + (rng() + rng() - 1) * 0.55, late = (b) => throwT(b % 4) - (legTime(legs[b - 2]) - 0.45), full = bases[1] && bases[2]; // he starts with a lead
+    const two = (b) => late(b) < 0 && throwT(b % 4) + turn < h1, to = full && who === 0 && two(4) ? 4 : two(2) ? 2 : 0;
+    const cover = to === 4 ? 1 : who === 2 || who === 3 ? 4 : 3, first = who === 2 ? 3 : 2;
+    if (to) return { ...out, result: 'DP', how: 'Double play', throwTo: to, arrive: throwT(to % 4), outAt: to, cover, relay: { to: 1, arrive: throwT(to % 4) + turn, cover: first }, chain: [name, spots[cover].pos, spots[first].pos] };
+    if (late(2) < -0.1) return { ...out, how: 'Force out', throwTo: 2, arrive: throwT(2), outAt: 2, cover, chain: [name, spots[cover].pos] };
+    return out;
   }
   let n = 1;
   if (!infield || deep > 48) {
@@ -180,23 +190,42 @@ export function resolvePlay(sim, map, speed, warp, bases, outs, rng) {
   return { result: n + 'B', bases: n, by: name, who, time: tField, at, throwTo: Math.min(n + 1, 3), arrive: throwT(Math.min(n + 1, 3)), infield, deep };
 }
 
+// A line drive caught in the infield: a runner who had started for the next base may not get back in time.
+function doubledOff(out, bases, rng) {
+  if (out.how !== 'Line out') return out;
+  let best = null; for (const b of [1, 2, 3]) if (bases[b - 1]) { const t = 0.5 + dist2(out.at, BASES[b]) / 36; if (!best || t < best.t) best = { b, t }; }
+  if (best.t > 0.5 + rng() * 0.6) return out;
+  const cover = best.b === 1 ? 2 : best.b === 3 ? 5 : out.who === 3 ? 4 : 3, own = cover === out.who;
+  return { ...out, result: 'DP', how: 'Double play', throwTo: best.b, arrive: out.time + best.t, off: best.b, cover, self: own };
+}
+// A fly ball caught in the outfield: each runner weighs his own legs against the throw. The throw goes after the lead runner who tries.
+function tagUp(out, bases, legs, rng) {
+  const tags = {}, gather = Math.max(0, Math.hypot(out.at[0], out.at[2]) - 72) * 0.045; let lead = 0, arrive = 0, thrown = 0; // going back on a deep one, he has to stop and turn before he can throw
+  for (const b of [3, 2, 1]) {
+    if (!bases[b - 1] || (b < 3 && bases[b] && !tags[b + 1])) continue; // nobody passes the runner ahead
+    const D = dist2(out.at, BASES[(b + 1) % 4]), throwIn = 0.85 + gather + D / 33 + (D > 60 ? 0.35 : 0), run = legTime(legs[b - 1]) + 0.1, spare = throwIn - run;
+    if (spare < (lead ? -0.35 : 0.05)) continue; // a runner behind can go while the ball is thrown ahead of him
+    tags[b] = run; if (lead) continue; lead = b + 1; arrive = throwIn + (rng() + rng() - 1) * 0.45; if (arrive < run) thrown = b;
+  }
+  if (!lead) return out;
+  const cover = lead === 4 ? 1 : lead === 3 ? 5 : 3, res = { ...out, tags, throwTo: lead, arrive: out.time + arrive, cover };
+  return thrown ? { ...res, result: 'DP', how: 'Double play', tagOut: thrown } : { ...res, how: tags[3] ? 'Sacrifice fly' : out.how };
+}
+
 // Moves runners. Returns { bases, runs, outs, moves:[[from,to]] } (0 = batter/home start, 4 = scored, -1 = out)
 export function advance(play, bases, outs, speed) {
   const nb = [false, false, false], moves = []; let runs = 0;
   const put = (from, to) => { moves.push([from, to]); if (to >= 4) runs++; else if (to > 0) nb[to - 1] = true; };
   if (play.result === 'OUT' || play.result === 'DP') {
     const add = play.result === 'DP' ? 2 : 1;
-    if (outs + add >= 3) return { bases: nb, runs: 0, outs: 3, moves: [[0, -1]] };
+    const gone = play.off || play.tagOut || (play.outAt || play.result === 'DP' ? (play.outAt || 2) - 1 : 0), safe = play.outAt && play.result === 'OUT'; // which runner is out, and whether the hitter is safe because of it
+    if (outs + add >= 3) return { bases: nb, runs: 0, outs: 3, moves: gone ? [[gone, -1], [0, -1]] : [[0, -1]] };
     if (play.ground) {
-      if (bases[2]) put(3, 4);
-      if (bases[1]) put(2, 3);
-      if (bases[0]) put(1, play.result === 'DP' ? -1 : 2);
+      for (const b of [3, 2, 1]) if (bases[b - 1]) put(b, b === gone ? -1 : b + 1);
     } else {
-      if (bases[2]) put(3, play.sacFly ? 4 : 3);
-      if (bases[1]) put(2, 2);
-      if (bases[0]) put(1, 1);
+      for (const b of [3, 2, 1]) if (bases[b - 1]) put(b, b === gone ? -1 : play.tags?.[b] ? b + 1 : b);
     }
-    put(0, -1);
+    put(0, safe ? 1 : -1);
     return { bases: nb, runs, outs: outs + add, moves };
   }
   const n = play.bases, extra = n === 1 && !play.infield && (outs === 2 || speed >= 5 || play.deep > 75) ? 1 : n === 2 && (outs === 2 || speed >= 6) && !play.rule ? 1 : 0;

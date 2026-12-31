@@ -47,7 +47,7 @@ test('runners', () => {
   assert.equal(advance({ result: 'HR', bases: 4 }, [true, true, true], 0, 5).runs, 4);
   assert.equal(advance({ result: 'DP', ground: true }, [true, false, true], 1, 5).runs, 0, 'no run on an inning-ending double play');
   const dp = advance({ result: 'DP', ground: true }, [true, false, true], 0, 5); assert.equal(dp.outs, 2); assert.equal(dp.runs, 1);
-  const sf = advance({ result: 'OUT', sacFly: true }, [true, false, true], 1, 5); assert.equal(sf.runs, 1); assert.deepEqual(sf.bases, [true, false, false]);
+  const sf = advance({ result: 'OUT', tags: { 3: 3.3 } }, [true, false, true], 1, 5); assert.equal(sf.runs, 1); assert.deepEqual(sf.bases, [true, false, false]);
 });
 test('bots can finish many full matches with legal states', async () => {
   const runs = [];
