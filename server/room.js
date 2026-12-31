@@ -16,7 +16,7 @@ export function applySettings(set, m) {
   for (const [k, list] of [['weather', WEATHER], ['ball', BALLS], ['time', TIMES], ['crowd', CROWDS], ['fill', FILLS]]) if (typeof m[k] === 'string' && Object.hasOwn(list, m[k])) set[k] = m[k];
   if (INNINGS.includes(m.innings)) set.innings = m.innings;
   if (SERIES.includes(m.series)) set.series = m.series;
-  if (typeof m.tempo === 'string' && Object.hasOwn(TEMPOS, m.tempo)) set.tempo = m.tempo;
+  if (typeof m.tempo === 'string' && Object.hasOwn(TEMPOS, m.tempo) && !TEMPOS[m.tempo].career) set.tempo = m.tempo;
   if (typeof m.brawls === 'boolean') set.brawls = m.brawls;
 }
 
@@ -39,7 +39,7 @@ export class Room {
   join(conn, profile, token) {
     const i = this.seats[0] ? (this.seats[1] ? -1 : 1) : 0;
     if (i < 0) return -1;
-    this.seats[i] = { conn, token, profile: cleanProfile(profile), host: !this.seats.some((s) => s), ready: false, bot: !!conn.isBot };
+    this.seats[i] = { conn, token, profile: cleanProfile(profile, this.career?.points), host: !this.seats.some((s) => s), ready: false, bot: !!conn.isBot };
     if (conn.isBot) this.solo = true;
     this.lobby();
     return i;
@@ -87,7 +87,7 @@ export class Room {
   close() { this.clearTimers(); this.closed = true; for (const s of this.seats) s?.conn?.closeBot?.(); this.onEmpty(this); }
 
   lobby() {
-    if (this.phase !== 'lobby' || this.cup) return;
+    if (this.phase !== 'lobby' || this.cup || this.career) return;
     this.seats.forEach((_, i) => this.send(i, { type: 'lobby', code: this.code, you: i, host: this.seats.findIndex((s) => s?.host), solo: this.solo, settings: this.settings, players: this.seats.map((s) => s && { profile: s.profile, ready: s.ready, online: !!s.conn }) }));
   }
 
@@ -121,7 +121,7 @@ export class Room {
         if (this.phase === 'result' && g.gloat && i === g.pitcher) { const f = g.gloat; g.gloat = null; this.cancel(this.nextT); this.nextT = this.after(EMOTE_MS, f); g.skip = f; this.all({ type: 'emote', seat: i, id: this.men()[i].look.emote }); } break;
       case 'skip': if (this.phase === 'result' && g.skip && i === 1 - g.pitcher) { const f = g.skip; g.skip = null; this.cancel(this.nextT); f(); } break;
       case 'rematch':
-        if (this.phase !== 'over') break;
+        if (this.phase !== 'over' || this.career) break;
         s.again = true; this.all({ type: 'rematch', seat: i });
         if (this.seats.every((p) => p && (p.again || p.bot))) { if (!this.set.done) { this.nextGame(); break; } this.phase = 'lobby'; this.g = null; this.seats.forEach((p) => { p.again = false; p.ready = p.bot; }); if (!this.solo || this.seats[0] !== this.firstHome) this.seats.reverse(); this.lobby(); }
         break;
@@ -144,7 +144,7 @@ export class Room {
     if (this.phase !== 'over' || this.set.done) return; this.cancel(this.nextT); this.seats.reverse(); this.set.wins.reverse(); this.set.lines.reverse(); this.seats.forEach((s) => { if (s) s.again = false; }); this.start(false);
   }
   series() { const { best, wins, lines, done } = this.set; return best > 1 ? structuredClone({ best, wins, lines, done }) : null; }
-  view() { return { series: this.series(), players: this.seats.map((s) => s?.profile), settings: this.settings, state: this.state() }; }
+  view() { return { career: this.career?.id, series: this.series(), players: this.seats.map((s) => s?.profile), settings: this.settings, state: this.state() }; }
   state() {
     const { inning, top, pitcher, balls, strikes, outs, bases, score, frames, energy, armed, stamina, stats, pitchId, mad, dazed, last, streak, hot, up, on, arm, fresh, used } = this.g;
     return structuredClone({ inning, top, pitcher, balls, strikes, outs, bases, score, frames, energy, armed, stamina, stats, pitchId, mad, dazed, last, streak, hot, up, on, arm, used, fresh: fresh.map((f, i) => f.map((v, k) => (k === arm[i] ? stamina[i] : v))) });
@@ -301,7 +301,7 @@ export class Room {
   }
   finish(winner, why) {
     const g = this.g; if (!g || g.over) return;
-    if (winner < 0 && (this.cup || this.set.best > 1)) { // a tournament or a series needs a winner: most hits, then most strikeouts, then a coin toss
+    if (winner < 0 && (this.cup || this.career || this.set.best > 1)) { // a tournament or a series needs a winner: most hits, then most strikeouts, then a coin toss
       const [a, b] = g.stats, d = a.hits - b.hits || a.k - b.k; why = a.hits !== b.hits ? 'hits' : d ? 'strikeouts' : 'coin'; winner = d ? (d > 0 ? 0 : 1) : this.rng() < 0.5 ? 0 : 1;
     }
     g.over = true; this.fight = null; for (const w of this.watchers) w.live = true; this.clearTimersExceptGone(); this.phase = 'over';
@@ -310,7 +310,7 @@ export class Room {
   wrap(winner, why, left = false) { // the end of a game, and of the series once somebody has won enough of them
     const S = this.set, g = this.g; this.cancel(this.nextT); if (why !== 'forfeit') { if (winner >= 0) S.wins[winner]++; S.lines.forEach((l, i) => l.push(g.score[i])); }
     S.done = why === 'forfeit' || S.best === 1 || S.wins[winner] > S.best / 2; const ms = S.done ? 0 : NEXT_GAME_MS / this.speed; this.nextAt = performance.now() + ms;
-    this.all((this.ended = { type: 'over', winner, why, left, state: this.state(), series: this.series(), ms })); if (!S.done) this.nextT = this.after(NEXT_GAME_MS, () => this.nextGame());
+    this.all((this.ended = { type: 'over', career: this.career?.id, winner, why, left, state: this.state(), series: this.series(), ms })); if (!S.done) this.nextT = this.after(NEXT_GAME_MS, () => this.nextGame());
   }
   clearTimersExceptGone() { const keep = this.seats.map((s) => s?.gone); for (const t of [...this.timers]) if (!keep.includes(t)) this.cancel(t); }
 }

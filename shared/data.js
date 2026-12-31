@@ -8,7 +8,9 @@ import { HITTER_PERKS, PITCHER_PERKS } from './traits.js';
 // sweet: how far off centre the release can be and still count as perfect. sweep: seconds for the release marker to cross.
 export const TEMPOS = {
   rookie: { name: 'Rookie', mult: 2.9, window: 1.9, reach: 1.5, brk: 0.55, spread: 0.7, sweet: 0.2, sweep: 1.05, ring: true, hint: 'box', hard: 1.25, blurb: 'Slow pitches, forgiving swings, a hint of which zone the pitch is heading for, and a ring that tells you when to swing.' },
+  minor: { name: 'Minor', career: true, mult: 2.35, window: 1.45, reach: 1.24, brk: 0.75, spread: 0.85, sweet: 0.15, sweep: 0.9, ring: true, hint: 'box', hard: 1.45, blurb: 'Between Rookie and Pro. Quicker pitches, but you still see the zone and the swing timer.' },
   pro: { name: 'Pro', mult: 1.85, window: 1.08, reach: 1.02, brk: 0.95, spread: 1, sweet: 0.1, sweep: 0.75, ring: false, hint: 'row', hard: 1.7, blurb: 'The online standard. Quicker pitches, no swing timer, and only a hint of high, middle or low.' },
+  major: { name: 'Major', career: true, mult: 1.62, window: 1.04, reach: 1.01, brk: 0.98, spread: 1, sweet: 0.075, sweep: 0.66, ring: false, hint: 'row', hard: 1.75, blurb: 'Between Pro and Legend. Faster still, with only a hint of high, middle or low.' },
   legend: { name: 'Legend', mult: 1.45, window: 1, reach: 1, brk: 1, spread: 1, sweet: 0.05, sweep: 0.58, ring: false, hint: null, hard: 1.8, blurb: 'Full speed, full break, tight timing and no hints.' },
 };
 export const INNINGS = [1, 3, 5, 9];
@@ -274,23 +276,23 @@ export function statsFor(types, part, build) {
 // Never trust a profile: rebuild it from known-good values.
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
-function cleanPart(types, perks, part, def) {
+function cleanPart(types, perks, part, def, points = BONUS_POINTS) {
   const type = own(types, part?.type) ? part.type : def.type;
-  const bonus = {}; let left = BONUS_POINTS;
+  const bonus = {}; let left = points;
   for (const k in types[type].stats) {
     const n = Math.max(0, Math.min(left, STAT_CAP - types[type].stats[k], Math.floor(Number(part?.bonus?.[k]) || 0)));
     bonus[k] = n; left -= n;
   }
   return { type, perk: own(perks, part?.perk) ? part.perk : def.perk, bonus };
 }
-const cleanName = (v, d) => String(v ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, 14) || d;
-function cleanPitcher(p, d) {
-  const pitcher = cleanPart(PITCHER_TYPES, PITCHER_PERKS, p, d);
+export const cleanName = (v, d) => String(v ?? '').replace(/[^\p{L}\p{N} _.\-']/gu, '').trim().slice(0, 14) || d;
+function cleanPitcher(p, d, points) {
+  const pitcher = cleanPart(PITCHER_TYPES, PITCHER_PERKS, p, d, points);
   pitcher.slot = own(SLOTS, p?.slot) ? p.slot : d.slot;
   return Object.assign(pitcher, cleanMix(p, d.pitches));
 }
-function cleanHitter(p, d) {
-  const hitter = cleanPart(HITTER_TYPES, HITTER_PERKS, p, d);
+function cleanHitter(p, d, points) {
+  const hitter = cleanPart(HITTER_TYPES, HITTER_PERKS, p, d, points);
   hitter.stance = own(STANCES, p?.stance) ? p.stance : d.stance; hitter.swing = own(SWINGS, p?.swing) ? p.swing : d.swing;
   return hitter;
 }
@@ -307,10 +309,12 @@ function cleanLook(l, d) {
     throws: l.throws === 'L' ? 'L' : 'R', bats: l.bats === 'L' ? 'L' : 'R',
   };
 }
-export function cleanProfile(p) {
-  const d = DEFAULT_PROFILE, you = { name: cleanName(p?.name, d.name), look: cleanLook(p?.look || {}, d.look), pitcher: cleanPitcher(p?.pitcher, d.pitcher), hitter: cleanHitter(p?.hitter, d.hitter) };
+// points: how many skill points each part may have. Only career games allow more than the usual six.
+export function cleanProfile(p, points) {
+  const pt = typeof points === 'number' ? { hitter: points, pitcher: points, mates: points } : points || {};
+  const d = DEFAULT_PROFILE, you = { name: cleanName(p?.name, d.name), look: cleanLook(p?.look || {}, d.look), pitcher: cleanPitcher(p?.pitcher, d.pitcher, pt.pitcher), hitter: cleanHitter(p?.hitter, d.hitter, pt.hitter) }; if (points && p?.club) you.club = cleanName(p.club, 'Club');
   const spot = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v)) || 0)), t = p?.team, crew = (list, n, make) => Array.from({ length: n }, (_, i) => make(Array.isArray(list) ? list[i] : null, i));
-  you.team = { bats: crew(t?.bats, LINEUP - 1, (m, i) => cleanMate(m, i, you, 'hitter')), arms: crew(t?.arms, BULLPEN - 1, (m, i) => cleanMate(m, i, you, 'pitcher')), bat: spot(t?.bat, LINEUP - 1), arm: spot(t?.arm, BULLPEN - 1) };
+  you.team = { bats: crew(t?.bats, LINEUP - 1, (m, i) => cleanMate(m, i, you, 'hitter', pt.mates)), arms: crew(t?.arms, BULLPEN - 1, (m, i) => cleanMate(m, i, you, 'pitcher', pt.mates)), bat: spot(t?.bat, LINEUP - 1), arm: spot(t?.arm, BULLPEN - 1) };
   return you;
 }
 
@@ -326,10 +330,11 @@ function houseMate(id, you, part) {
   const skill = { type, perk: at(bat ? HITTER_PERKS : PITCHER_PERKS, id * 2 + 1), bonus };
   return { name: HOUSE[part][id], look, [part]: Object.assign(skill, bat ? { stance: at(STANCES, id), swing: at(SWINGS, id) } : { slot: at(SLOTS, id), pitches: [...Object.values(MIXES)[(id + 1) % Object.keys(MIXES).length].pitches] }) };
 }
-function cleanMate(m, i, you, part) {
+export { cleanMate as cleanPlayer };
+function cleanMate(m, i, you, part, points) {
   const top = HOUSE[part].length - 1, id = Number.isInteger(m?.id) && m.id >= 0 && m.id <= top ? m.id : i, house = houseMate(id, you, part), edited = m?.edited === true, look = cleanLook((edited && m.look) || house.look, house.look), kit = !(edited && m.look?.kit === false);
   if (kit) Object.assign(look, { primary: you.look.primary, secondary: you.look.secondary, outfit: OUTFITS[you.look.outfit].beast && !BODIES[look.body].beast ? 'jersey' : you.look.outfit });
-  return { id, edited, name: edited ? cleanName(m.name, house.name) : house.name, look: { ...look, kit }, [part]: (part === 'hitter' ? cleanHitter : cleanPitcher)(m?.[part] || house[part], house[part]) };
+  return { id, edited, name: edited ? cleanName(m.name, house.name) : house.name, look: { ...look, kit }, [part]: (part === 'hitter' ? cleanHitter : cleanPitcher)(m?.[part] || house[part], house[part], points) };
 }
 // The batting order and the pitching staff, captain included. The first pitcher starts.
 const rosters = new WeakMap();

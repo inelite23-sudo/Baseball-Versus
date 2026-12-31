@@ -11,6 +11,7 @@ Double-click **START GAME.bat**. It starts the game server and opens http://loca
 - **Your team:** nine batters and four pitchers, each with their own look and skills. Set them up in the locker room under *Team*, and bring in relievers during a match with *Bullpen*.
 - **Series:** choose *Series* for a best of 3, 5 or 7 against a friend. The same setting is in the practice lobby.
 - **Three to twelve friends:** choose *Tournament* and share the one link. The host starts it, the draw is random, and one loss knocks you out. Anyone waiting can watch the live matches.
+- **Career:** choose *Career mode*. Create a player, earn coins and levels, buy and sell teammates, and climb five leagues to the World Series. It is saved in your browser; a save code moves it to another device.
 - **Alone:** choose *Practice against the computer*.
 
 ## Put it online
@@ -48,6 +49,7 @@ A half-inning also ends after 8 runs. A 10-run lead at the end of an inning ends
 - `shared/traits.js` the strengths that switch on by situation (inside or outside pitches, runners on base and so on).
 - `shared/physics.js` ball flight, contact and fielding, used by both server and browser.
 - `server/` the web server, match rules and computer opponent. The server decides every outcome.
+- `shared/career.js` career rules: leagues, seasons, playoffs, coins, levels, the market and save cleaning. `public/js/career.js` has its screens.
 - `server/cup.js` tournaments: the players, the bracket and the clock between matches. Each match is an ordinary room.
 - `public/js/` `maps.js` the ballpark and the first six worlds, `scenery.js` the newer parks, weather and ball designs, `pets.js` the crowds, `body.js` athlete shapes, `beasts.js` animal and other characters, `clothes.js` skin, fur and outfits, `figure.js` athletes, `motion.js` animations, `music.js` the six EDM songs, `audio.js` every other sound, `engine.js` camera and drawing, `main.js` screens and controls.
 - A pitch mix is three to seven pitches plus focus points (`cleanMix`, `focusMods` and `MIXES` in `shared/data.js`). Saved mixes stay in the player's browser.

@@ -70,7 +70,7 @@ export class Engine {
   put(f, x, y, z, ry = 0) { this.dress(f); f.root.position.set(x, y, z); f.root.rotation.y = ry; this.actors.add(f.root); return f; }
   // teams: both captains with their batting orders and bullpens. players: the pitcher and the batter right now, by seat.
   setCast(teams, state) {
-    this.clearCast(); this.state = state; this.teams = teams; this.names = teams.map((p) => p.name); const put = (...a) => this.put(...a), hi = this.quality !== 'low', tag = (p) => ({ ...p.look, label: p.name });
+    this.clearCast(); this.state = state; this.teams = teams; this.names = teams.map((p) => p.club || p.name); const put = (...a) => this.put(...a), hi = this.quality !== 'low', tag = (p) => ({ ...p.look, label: p.name });
     this.takeTurn(state);
     const mates = roster(teams[state.pitcher]).bats.filter((q) => !q.captain), spots = fielderSpots(this.map.map);
     this.catcher = put(new Figure(tag(mates[0]), { mirror: mates[0].look.throws === 'L', glove: true, gear: true, fine: hi && !this.phone }), 0, 0, 1.75, Math.PI);

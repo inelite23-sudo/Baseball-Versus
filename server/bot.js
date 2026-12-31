@@ -5,7 +5,7 @@ import { isStrike, gauss, SWING_LEAD, WINDUP } from '../shared/physics.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const SKILL = { // the computer gets the same forgiving swing as you, so on Rookie its own aim is far worse
-  rookie: { time: 0.16, aim: 0.27, chase: 0.5, miss: 0.16, fists: 0.9 }, pro: { time: 0.072, aim: 0.155, chase: 0.3, miss: 0.08, fists: 0.6 }, legend: { time: 0.052, aim: 0.115, chase: 0.18, miss: 0.06, fists: 0.42 },
+  rookie: { time: 0.16, aim: 0.27, chase: 0.5, miss: 0.16, fists: 0.9 }, minor: { time: 0.112, aim: 0.208, chase: 0.4, miss: 0.12, fists: 0.75 }, pro: { time: 0.072, aim: 0.155, chase: 0.3, miss: 0.08, fists: 0.6 }, major: { time: 0.061, aim: 0.134, chase: 0.24, miss: 0.07, fists: 0.5 }, legend: { time: 0.052, aim: 0.115, chase: 0.18, miss: 0.06, fists: 0.42 },
  };
 
 function person() {
@@ -24,9 +24,9 @@ export function botProfile() { // a captain, eight more batters and three more p
   return { ...cap, team: { bats: Array.from({ length: LINEUP - 1 }, (_, i) => mate(i, names[i])), arms: Array.from({ length: BULLPEN - 1 }, (_, i) => mate(i, names[i + 8])), bat: 2, arm: 0 } };
 }
 
-export function makeBot(room, speed = 1) {
+export function makeBot(room, speed = 1, profile = botProfile()) {
   const later = (s, f) => setTimeout(f, (s * 1000) / speed);
-  let me = 1, prof = botProfile(), dead = false;
+  let me = 1, prof = profile, dead = false;
   let foe = null, fighting = false;
   const act = (m) => !dead && room.handle(conn, m);
   const box = () => { // throws something every so often; faster on harder difficulties
@@ -53,7 +53,7 @@ export function makeBot(room, speed = 1) {
         if (pitching) later(1.4 + Math.random() * 1.6, () => {
           const men = room.men(), arm = men[me].pitcher;
           const ahead = s.strikes === 2, behind = s.balls >= 2;
-          const easy = room.settings.tempo === 'rookie', wide = easy ? 0.2 : behind ? 0.2 : ahead ? 0.36 : 0.29;
+          const easy = ['rookie', 'minor'].includes(room.settings.tempo), wide = easy ? 0.2 : behind ? 0.2 : ahead ? 0.36 : 0.29;
           const wildOne = Math.random() < (arm.type === 'intimidator' ? 0.05 : 0.02), side = men[1 - me].look.bats === 'L' ? 1 : -1; // sometimes one gets away
           if (wildOne) return act({ type: 'pitch', pitch: 'four', x: side * 0.92, y: 1.05, charge: 0.85 });
           act({ type: 'pitch', acc: gauss(Math.random) * SKILL[room.settings.tempo].miss * 1.5, pitch: easy && Math.random() < 0.5 ? 'four' : pick(arm.pitches), x: (Math.random() * 2 - 1) * wide, y: 0.85 + (Math.random() * 2 - 1) * (wide + 0.1), charge: 0.85 + gauss(Math.random) * SKILL[room.settings.tempo].miss * 0.6 });

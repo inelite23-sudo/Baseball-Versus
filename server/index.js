@@ -7,10 +7,11 @@ import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from './vendor/ws/wrapper.mjs';
-import { Room } from './room.js';
+import { Room, applySettings } from './room.js';
 import { makeBot } from './bot.js';
 import { Cup } from './cup.js';
 import { SERIES } from '../shared/data.js';
+import { LEAGUES, POINTS_MAX } from '../shared/career.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -85,13 +86,17 @@ export function createGame({ port = 3000, speed = 1 } = {}) {
       if (!m || typeof m !== 'object') return;
       try {
         switch (m.type) {
-          case 'create': case 'solo': case 'quick': case 'tourney': if (rooms.size >= MAX_ROOMS) return conn.send({ type: 'error', text: 'The server is full right now. Try again in a few minutes.' });
+          case 'create': case 'career': case 'solo': case 'quick': case 'tourney': if (rooms.size >= MAX_ROOMS) return conn.send({ type: 'error', text: 'The server is full right now. Try again in a few minutes.' });
         }
         switch (m.type) {
           case 'ping': conn.send({ type: 'pong', t: m.t }); if (Number.isFinite(m.rtt)) conn.rtt = Math.max(0, Math.min(600, m.rtt)); return;
           case 'create': { const r = newRoom(); if (SERIES.includes(m.series)) r.settings.series = m.series; return enter(r, m.profile); }
           case 'tourney': return enter(newRoom(Cup), m.profile);
           case 'solo': { const r = newRoom(); r.settings.tempo = 'rookie'; enter(r, m.profile); const b = makeBot(r, speed); r.join(b.conn, b.profile, null); return; }
+          case 'career': { // one game of somebody's career, against the club their save says is next. The save itself stays on their device
+            const L = LEAGUES[m.league]; if (!L || !m.profile || !m.foe) return; const r = newRoom(); r.career = { id: String(m.id || '').slice(0, 40), points: POINTS_MAX }; applySettings(r.settings, m.settings || {}); Object.assign(r.settings, { series: 1, tempo: L.tempo });
+            const b = makeBot(r, speed, m.foe), bot = () => r.join(b.conn, b.profile, null); if (!m.home) bot(); enter(r, m.profile); if (m.home) bot(); r.start(); return;
+          }
           case 'quick':
             if (waiting && !waiting.closed && waiting !== conn.room && waiting.phase === 'lobby' && waiting.seats.some((s) => s?.conn) && waiting.seats.some((s) => !s)) { const r = waiting; waiting = null; return enter(r, m.profile); }
             { const r = newRoom(); enter(r, m.profile); waiting = r; } return;
