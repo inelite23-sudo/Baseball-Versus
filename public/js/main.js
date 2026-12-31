@@ -25,13 +25,23 @@ const saveProfile = () => { localStorage.setItem('bv-profile', JSON.stringify(pr
 
 // ---------- connection ----------
 let ws, heard = 0, queue = [], rtt = 0, wantClosed = false, retry = 0;
-const session = { get: () => { try { return JSON.parse(sessionStorage.getItem('bv-session')); } catch { return null; } }, set: (s) => (s ? sessionStorage.setItem('bv-session', JSON.stringify(s)) : sessionStorage.removeItem('bv-session')) };
+// Your seat is remembered twice: for this tab, and on this device, so closing the page by accident does not cost you the match.
+const read = (store, k) => { try { return JSON.parse(store.getItem(k)); } catch { return null; } };
+const session = {
+  get: () => read(sessionStorage, 'bv-session'), saved: () => read(localStorage, 'bv-seat'),
+  set(s) { const old = this.get(); if (s) { sessionStorage.setItem('bv-session', JSON.stringify(s)); localStorage.setItem('bv-seat', JSON.stringify(s)); } else { sessionStorage.removeItem('bv-session'); if (old && this.saved()?.token === old.token) localStorage.removeItem('bv-seat'); } },
+};
+// Two tabs in one browser can play each other, so before taking a remembered seat, ask whether another open tab is using it.
+const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('bv-seat') : null;
+if (tabs) tabs.onmessage = (e) => { if (e.data.ask && e.data.ask === session.get()?.token) tabs.postMessage({ mine: e.data.ask }); };
+const inUse = (token) => new Promise((ok) => { if (!tabs) return ok(false); const hear = (e) => { if (e.data.mine === token) done(true); }, done = (v) => { tabs.removeEventListener('message', hear); clearTimeout(t); ok(v); }, t = setTimeout(done, 300, false); tabs.addEventListener('message', hear); tabs.postMessage({ ask: token }); });
+let back = null; // set while returning to a seat after the page was closed: { join: the invite code to fall back on }
 function send(m) { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); else if (['create', 'join', 'quick', 'solo', 'tourney'].includes(m.type)) { queue = [m]; connect(); } }
 function connect() {
   if (ws && ws.readyState < 2) return; ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => { retry = 0; const s = session.get(); if (s && !queue.length) ws.send(JSON.stringify({ type: 'rejoin', ...s })); queue.forEach((m) => ws.send(JSON.stringify(m))); queue = []; ping(); };
   ws.onmessage = (e) => { heard = performance.now(); const m = JSON.parse(e.data); on[m.type]?.(m); };
-  ws.onclose = (e) => { if (e.code === 4000) return toast('This match was opened in another tab.'); if (session.get() || queue.length) { if (retry++ < 14) { toast('Connection lost. Reconnecting…'); setTimeout(connect, Math.min(4000, 400 * retry)); } else { session.set(null); toast('Could not reach the game server.'); home(); } } };
+  ws.onclose = (e) => { if (e.code === 4000) return toast('This match was opened in another tab.'); if (session.get() || queue.length) { if (retry++ < 45) { toast('Connection lost. Reconnecting…'); setTimeout(connect, Math.min(4000, 400 * retry)); } else { sessionStorage.removeItem('bv-session'); toast('Could not reach the game server. Reload the page to try again.'); home(); } } };
 }
 function ping() { if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'ping', t: performance.now(), rtt })); }
 setInterval(ping, 2500);
@@ -43,16 +53,18 @@ const names = () => G.players.map((p) => p.name), pitching = () => G.state.pitch
 const on = {
   pong(m) { const r = performance.now() - m.t; rtt = rtt ? rtt * 0.7 + r * 0.3 : r; },
   joined(m) { session.set({ code: m.code, token: m.token }); },
-  gone() { session.set(null); if (G || screen === 'lobby') { toast(cup ? 'That tournament has ended.' : 'That match has ended.'); cup = lobby = null; home(); } },
+  gone() { session.set(null); const b = back; back = null; if (b?.join) return send({ type: 'join', code: b.join, profile }); if (b) return toast('Your last match ended while you were away.'); if (G || screen === 'lobby') { toast(cup ? 'That tournament has ended.' : 'That match has ended.'); cup = lobby = null; home(); } },
   error(m) { toast(m.text); if (!table()) session.set(null); },
-  lobby(m) { if (lobby && ['locker', 'builder'].includes(screen)) { lobby = m; return; } const fresh = screen !== 'lobby'; if (lobby && m.players.filter(Boolean).length > lobby.players.filter(Boolean).length && !fresh) sfx.hit(); lobby = m; G = null; if (fresh) engine.clearCast(); if (engine.setPark(m.settings) || fresh) engine.setMode('tour'); showLobby(); },
+  lobby(m) { welcome(); if (lobby && ['locker', 'builder'].includes(screen)) { lobby = m; return; } const fresh = screen !== 'lobby'; if (lobby && m.players.filter(Boolean).length > lobby.players.filter(Boolean).length && !fresh) sfx.hit(); lobby = m; G = null; if (fresh) engine.clearCast(); if (engine.setPark(m.settings) || fresh) engine.setMode('tour'); showLobby(); },
   cup(m) {
+    welcome();
     const was = cup, first = !was || was.code !== m.code, up = nextUp(m), before = was && nextUp(was); cup = { ...m, at: performance.now() }; lobby = null; if (m.fresh) G = null;
     if (was && m.phase === 'lobby' && m.players.length > was.players.length) sfx.hit();
     if (up && up.id !== before?.id && (G || ['locker', 'builder'].includes(screen))) { toast('Your next match starts soon.'); if (G?.watch) renderHud(); }
     if (G || (['locker', 'builder'].includes(screen) && !first)) return; const fresh = screen !== 'lobby' || first; if (fresh) engine.clearCast(); if (engine.setPark(m.settings) || fresh) engine.setMode('tour'); if (m.phase === 'done' && was && was.phase !== 'done') { sfx.hr(); crowd(1); } showCup();
   },
   start(m) {
+    welcome();
     clearTimeout(buildT); engine.setShift(); draft = null;
     G = { watch: !!m.watch, you: m.you, players: m.players, settings: m.settings, series: m.series, state: m.state, men: D.facing(m.players, m.state), phase: 'intro', pick: 0, marks: [], aim: [0, 0.85] }; screen = 'game'; ui.replaceChildren(); modal.hidden = true;
     engine.setPark(m.settings); engine.setCast(m.players, m.state); engine.setMode(m.resumed ? myView() : 'tour'); buildHud(); if (!m.resumed) { sfx.start(); crowd(0.7); banner(K.parkFor(m.settings).name, m.series ? `Game ${m.series.lines[0].length + 1} of ${m.series.best} · ${standing(m.series)}` : `${names()[1]} at ${names()[0]}`, { long: true }); setTimeout(() => G && engine.setMode(myView()), 2700); }
@@ -85,10 +97,16 @@ const on = {
     if (!G) return; G.state = m.state; G.phase = 'result'; G.bell = 0; H.bell && (H.bell.textContent = ''); H.fight?.querySelector('.keys').remove(); setHp(m.hp); engine.endBrawl(m.winner); const won = m.winner === G.you; setTimeout(() => { if (!G) return; if (G.watch) { sfx.hr(); return banner(m.winner < 0 ? 'Broken up' : 'Knockout', m.winner < 0 ? 'The umpire has seen enough' : `${names()[m.winner]} wins the fight`, { long: true, color: '#ffc44d' }); } won ? sfx.hr() : sfx.out(); banner(m.winner < 0 ? 'Broken up' : won ? 'Knockout' : 'You got rocked', m.winner < 0 ? 'The umpire has seen enough' : won ? `+40 signature energy. ${otherName()} is dazed.` : `You are dazed for a few pitches${pitching() ? ' and your arm is sore' : ''}.`, { long: true, color: won ? '#ffc44d' : m.winner < 0 ? '#f6ecd8' : '#ff5436' }); }, 700); renderHud();
   },
   switch(m) { if (!G) return; endFight(); if (G.res?.capped) toast('Eight runs in. That half-inning is over.'); G.state = m.state; if (G.watch) G.you = 1 - m.state.pitcher; field(m.state); G.phase = 'switch'; G.marks = []; engine.setCast(G.players, m.state); engine.setMode('tour'); renderHud(); const me = pitching(); banner(m.extra ? 'Extra innings' : G.watch ? `${names()[G.you]} hits` : me ? 'You pitch' : 'You hit', m.extra && G.watch ? 'A runner starts on second.' : m.extra ? `${me ? 'You pitch' : 'You hit'}. A runner starts on second.` : `${m.state.top ? 'Top' : 'Bottom'} of inning ${m.state.inning}`, { long: true }); },
-  peer(m) { if (m.left) { if (G) G.left = true; toast('Your opponent left.'); const b = $('#again'); if (b) { b.disabled = true; b.textContent = 'Opponent left'; } } else toast(m.online ? 'Your opponent is back.' : 'Your opponent dropped. Holding their spot for 45 seconds.'); },
-  over(m) { if (!G) return; endFight(); clearTimeout(G.reveal); G.state = m.state; G.phase = 'over'; G.series = m.series; $('#banner').className = ''; engine.setMode('tour'); engine.setState(m.state); hud.hidden = true; const won = m.winner === G.you; if (won || G.watch) sfx.hr(); else sfx.out(); crowd(1); engine.map.park.cheer(2); showOver(m, won); },
+  peer(m) { if (m.left) { if (G) G.left = true; toast('Your opponent left.'); const b = $('#again'); if (b) { b.disabled = true; b.textContent = 'Opponent left'; } } else { const card = !m.online && G && G.phase !== 'over'; if (!card) toast(m.online ? 'Your opponent is back.' : 'Your opponent dropped. Their spot is being held.'); awayCard(card ? m : null); } },
+  over(m) { if (!G) return; awayCard(null); endFight(); clearTimeout(G.reveal); G.state = m.state; G.phase = 'over'; G.series = m.series; $('#banner').className = ''; engine.setMode('tour'); engine.setState(m.state); hud.hidden = true; const won = m.winner === G.you; if (won || G.watch) sfx.hr(); else sfx.out(); crowd(1); engine.map.park.cheer(2); showOver(m, won); },
   rematch(m) { if (G && m.seat !== G.you) toast(G.series && !G.series.done ? `${otherName()} is ready for the next game.` : `${otherName()} wants a rematch.`); },
 };
+const welcome = () => { if (back) { back = null; toast('Welcome back. You have your spot again.'); } };
+// While the other player is away: how long their spot is held, and after a while the choice to take the win
+function awayCard(m) {
+  clearTimeout(awayCard.t); H.away?.remove(); H.away = null; if (!m) return; const end = performance.now() + m.wait, b = h('button.btn.go', { hidden: m.claim > 0, onclick: () => { sfx.click(); send({ type: 'claim' }); } }, 'Take the win');
+  hud.append((H.away = h('div.away', { role: 'status' }, h('div', {}, h('b', {}, `${otherName()} dropped`), h('span', {}, 'Holding their spot for ', h('span', { 'data-due': end }, inSecs(m.wait)))), b))); awayCard.t = setTimeout(() => { b.hidden = false; }, m.claim);
+}
 // how a series stands, from your side
 function standing(S) { const [a, b] = [S.wins[G.you], S.wins[1 - G.you]]; return a === b ? `Tied ${a} to ${b}` : a > b ? `You ${S.done ? 'won' : 'lead'} ${a} to ${b}` : `${otherName()} ${S.done ? 'won' : 'leads'} ${b} to ${a}`; }
 function setHp(hp) { [0, 1].forEach((i) => H['hp' + i] && (H['hp' + i].style.width = hp[i] + '%')); }
@@ -168,6 +186,7 @@ function help() {
     h('dt', {}, 'Stadiums, weather, balls and crowds'), h('dd', {}, 'The host picks them all before the match. The crowd is just for show. The others change how the game plays: wind and thin air carry fly balls, rain makes pitches wild, fog hides the ball, a softball is easier to hit. The flag in centre field shows the wind. Design up to eight stadiums of your own in the Stadium builder.'),
     h('dt', {}, 'Series'), h('dd', {}, 'Play best of 3, 5 or 7 against a friend or the computer. Home and away swap after every game, and a tied game goes to whoever had more hits, then more strikeouts. The host picks the length before the first game.'),
     h('dt', {}, 'Your team'), h('dd', {}, `Nine batters take turns in the order you set, and four pitchers share the work. Set the order, looks and skills in the locker room under Team. Your pitcher tires with every throw, so before a pitch ${t ? 'tap Bullpen' : 'press B'} to bring in a fresh arm. A pitcher who comes out cannot go back in that game.`),
+    h('dt', {}, 'Closed the game by accident?'), h('dd', {}, 'Open it again in the same browser and you go straight back into your match. Your spot is held for three minutes, or two in a tournament. After 45 seconds your opponent may choose to take the win.'),
     h('dt', {}, 'Emotes'), h('dd', {}, `After you strike someone out, ${t ? 'tap Emote' : 'press E'} to celebrate on the mound. Pick your strikeout and home run emotes in the locker room.`),
     h('dt', {}, 'Tournaments'), h('dd', {}, 'Two to twelve people join with one code and the host starts it. The draw is random. Lose once and you are out. Unless there are 2, 4 or 8 of you, some players skip the first round. While you wait you can watch any live match.'),
     h('dt', {}, 'Your look'), h('dd', {}, 'In the locker room you can be a person, a dog, a dinosaur and plenty more, wearing anything from a suit to nothing but fur. Your whole team matches you. It is just for show.'),
@@ -295,7 +314,7 @@ function setup(S, host, go, note = 'The host picks the park.') {
 }
 // ---------- tournament ----------
 const nextUp = (c) => c.rounds.flat().find((x) => x.state === 'next' && (x.a === c.you || x.b === c.you));
-const inSecs = (ms) => `${Math.max(0, Math.ceil(ms / 1000))} s`;
+const inSecs = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s > 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`; };
 setInterval(() => { for (const e of document.querySelectorAll('[data-due]')) e.textContent = inSecs(+e.dataset.due - performance.now()); }, 250);
 function toCup() { if (G?.watch) send({ type: 'watch', match: null }); G = null; hud.hidden = true; $('#banner').className = ''; engine.clearCast(); engine.setPark(cup.settings); engine.setMode('tour'); showCup(); }
 function showCup() {
@@ -472,6 +491,11 @@ setInterval(() => { if (G && !G.watch && G.phase === 'flight' && !pitching() && 
 
 document.fonts.load('900 40px "Big Shoulders Display"').finally(() => {
   home(); requestAnimationFrame(frame); const j = new URLSearchParams(location.search).get('join'); if (location.search) history.replaceState(null, '', '/');
-  if (j) { session.set(null); send({ type: 'join', code: j, profile }); } else if (session.get()) connect();
+  resume(j);
 });
+async function resume(j) {
+  if (session.get() && !j) return connect(); const s = session.get() || session.saved(); // the page was closed and opened again: go straight back, unless another tab is playing that seat
+  if (s?.token && (!j || j.toUpperCase() === s.code) && !(await inUse(s.token)) && screen === 'home') { back = { join: j }; session.set(s); toast('Getting you back into your match…'); return connect(); }
+  if (j) { sessionStorage.removeItem('bv-session'); send({ type: 'join', code: j, profile }); }
+}
 window.BV = { engine, get G() { return G; }, get cup() { return cup; }, D };

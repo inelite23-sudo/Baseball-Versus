@@ -4,8 +4,8 @@ import { cleanProfile } from '../shared/data.js';
 import { Room, applySettings } from './room.js';
 
 export const CUP_MAX = 12;
-const FIRST_MS = 10000, NEXT_MS = 45000, REJOIN_MS = 45000, EMPTY_MS = 120000;
-const PLAY = new Set(['arm', 'pitch', 'swing', 'take', 'charge', 'punch', 'skip']);
+const FIRST_MS = 10000, NEXT_MS = 45000, REJOIN_MS = 120000, EMPTY_MS = 180000;
+const PLAY = new Set(['arm', 'pitch', 'swing', 'take', 'charge', 'punch', 'skip', 'emote', 'sub', 'claim']);
 
 // Who meets whom in round one, as places in the draw. Early places get the byes, and two byes never meet.
 export function draw(n) { let o = [0, 1]; while (o.length < n) { const s = o.length * 2; o = o.flatMap((p) => [p, s - 1 - p]); } return o.map((p) => (p < n ? p : null)); }
@@ -101,7 +101,7 @@ export class Cup {
     const two = [this.by(x.a), this.by(x.b)], room = x.room = new Room(this.code, { speed: this.speed, rng: this.rng, cup: { away: this.away, over: (w, why) => this.finished(x, two, w, why), score: () => this.tell() }, onEmpty: (r) => this.finished(x, two, r.seats[0] ? 0 : 1, 'forfeit') });
     room.settings = structuredClone(this.settings);
     for (const p of two) { this.unwatch(p); const conn = { get rtt() { return p.conn?.rtt || 0; }, send: (m) => this.send(p, m) }; p.play = { room, conn }; room.join(conn, p.profile, p.token); }
-    room.start(); // someone who is away gets the usual 45 seconds to come back
+    room.start(); // someone who is away gets the usual time to come back
     for (const p of two) if (!p.conn) room.leave(p.play.conn, false);
   }
   finished(x, two, w, why) {
