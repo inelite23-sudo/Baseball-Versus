@@ -229,3 +229,5 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 
 /* the other player is away */
 .away{position:absolute;left:50%;top:26%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;background:var(--ink);border:2px solid var(--gold);border-radius:4px;padding:12px 18px;z-index:3;width:max-content;max-width:calc(100vw - 24px)}.away b{display:block;font-size:20px}.away span{color:var(--dim)}.away .btn[hidden]{display:none}
+
+.vs2:has(.btn){display:grid;gap:8px;justify-items:center}.vs2 .btn{color:var(--cream);font-family:var(--body);font-weight:700;font-size:17px;line-height:1.2;padding:10px 14px;white-space:nowrap}

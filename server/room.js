@@ -20,7 +20,7 @@ export function applySettings(set, m) {
   if (typeof m.brawls === 'boolean') set.brawls = m.brawls;
 }
 
-// One match between two seats. Seat 0 is home (pitches first), seat 1 is away (bats first).
+// One match between two seats. Seat 0 is home (pitches first), seat 1 is away (bats first). Either one can be the host, who picks the rules and the sides.
 export class Room {
   constructor(code, { speed = 1, rng = Math.random, onEmpty = () => {}, cup = null, away = cup?.away ?? REJOIN_MS, claim = CLAIM_MS } = {}) {
     Object.assign(this, { code, rng, onEmpty, speed, seats: [null, null], settings: { ...DEFAULT_SETTINGS }, phase: 'lobby', g: null, set: { best: 1, wins: [0, 0], lines: [[], []], done: true }, timers: new Set(), solo: false, cup, away, claim, watchers: new Set() });
@@ -39,7 +39,7 @@ export class Room {
   join(conn, profile, token) {
     const i = this.seats[0] ? (this.seats[1] ? -1 : 1) : 0;
     if (i < 0) return -1;
-    this.seats[i] = { conn, token, profile: cleanProfile(profile), ready: false, bot: !!conn.isBot };
+    this.seats[i] = { conn, token, profile: cleanProfile(profile), host: !this.seats.some((s) => s), ready: false, bot: !!conn.isBot };
     if (conn.isBot) this.solo = true;
     this.lobby();
     return i;
@@ -72,7 +72,7 @@ export class Room {
       if (this.phase !== 'lobby' && this.phase !== 'over') this.finish(1 - i, 'forfeit');
       else if (this.phase === 'over' && !this.set.done) this.wrap(1 - i, 'forfeit', true);
       else if (this.phase === 'over') this.send(1 - i, { type: 'peer', online: false, left: true });
-      if (i === 0) { this.seats = [o, null]; this.swapped = true; }
+      o.host = true; if (i === 0) { this.seats = [o, null]; this.swapped = true; }
       if (this.phase === 'lobby') this.lobby();
     };
     if (forGood) return quit();
@@ -88,7 +88,7 @@ export class Room {
 
   lobby() {
     if (this.phase !== 'lobby' || this.cup) return;
-    this.seats.forEach((_, i) => this.send(i, { type: 'lobby', code: this.code, you: i, solo: this.solo, settings: this.settings, players: this.seats.map((s) => s && { profile: s.profile, ready: s.ready, online: !!s.conn }) }));
+    this.seats.forEach((_, i) => this.send(i, { type: 'lobby', code: this.code, you: i, host: this.seats.findIndex((s) => s?.host), solo: this.solo, settings: this.settings, players: this.seats.map((s) => s && { profile: s.profile, ready: s.ready, online: !!s.conn }) }));
   }
 
   // ---- messages ----
@@ -98,8 +98,8 @@ export class Room {
     switch (m.type) {
       case 'profile': if (this.phase === 'lobby') { s.profile = cleanProfile(m.profile); this.lobby(); } break;
       case 'settings':
-        if (this.phase !== 'lobby' || i !== 0) break;
-        applySettings(this.settings, m);
+        if (this.phase !== 'lobby' || !s.host) break;
+        applySettings(this.settings, m); if (m.swap === true) this.seats.reverse(); // home and away change places
         this.seats.forEach((p) => { if (p && !p.bot) p.ready = false; });
         this.lobby(); break;
       case 'ready':
@@ -123,13 +123,14 @@ export class Room {
       case 'rematch':
         if (this.phase !== 'over') break;
         s.again = true; this.all({ type: 'rematch', seat: i });
-        if (this.seats.every((p) => p && (p.again || p.bot))) { if (!this.set.done) { this.nextGame(); break; } this.phase = 'lobby'; this.g = null; this.seats.forEach((p) => { p.again = false; p.ready = p.bot; }); if (!this.solo || this.seats[0].bot) this.seats.reverse(); this.lobby(); }
+        if (this.seats.every((p) => p && (p.again || p.bot))) { if (!this.set.done) { this.nextGame(); break; } this.phase = 'lobby'; this.g = null; this.seats.forEach((p) => { p.again = false; p.ready = p.bot; }); if (!this.solo || this.seats[0] !== this.firstHome) this.seats.reverse(); this.lobby(); }
         break;
     }
   }
 
   // ---- match flow ----
   start(fresh = true) {
+    if (fresh) this.firstHome = this.seats[0]; // in practice you go back to the side you picked
     if (fresh) this.set = { best: this.cup ? 1 : this.settings.series, wins: [0, 0], lines: [[], []], done: false };
     this.phase = 'intro'; // nobody can pitch until the introductions are done
     const line = () => ({ runs: 0, hits: 0, hr: 0, k: 0, bb: 0, pitches: 0, topMph: 0, topEv: 0, far: 0, ko: 0, pp: 0, aces: 0 });

@@ -93,7 +93,7 @@ export function createGame({ port = 3000, speed = 1 } = {}) {
           case 'tourney': return enter(newRoom(Cup), m.profile);
           case 'solo': { const r = newRoom(); r.settings.tempo = 'rookie'; enter(r, m.profile); const b = makeBot(r, speed); r.join(b.conn, b.profile, null); return; }
           case 'quick':
-            if (waiting && !waiting.closed && waiting !== conn.room && waiting.phase === 'lobby' && waiting.seats[0]?.conn && !waiting.seats[1]) { const r = waiting; waiting = null; return enter(r, m.profile); }
+            if (waiting && !waiting.closed && waiting !== conn.room && waiting.phase === 'lobby' && waiting.seats.some((s) => s?.conn) && waiting.seats.some((s) => !s)) { const r = waiting; waiting = null; return enter(r, m.profile); }
             { const r = newRoom(); enter(r, m.profile); waiting = r; } return;
           case 'join': {
             const r = rooms.get(String(m.code || '').toUpperCase());

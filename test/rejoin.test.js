@@ -30,3 +30,15 @@ test('tournaments: come back after closing, claim a win, and use the bullpen and
   R.g.strikes = 2; R.throwPitch({ pitch: 'four', x: 0, y: 0.85, charge: 0.8 }); R.g.live.target = [0, 0.85]; R.settle(null); c.handle(by(0), { type: 'emote' }); assert.equal(by(1).count('emote'), 1);
   c.leave(p[0], false); const q = person(); assert.ok(c.rejoin(q, 't0') > 0); assert.equal(q.last('start').resumed, true); c.leave(q, false); await wait(60); c.handle(p[1], { type: 'claim' }); await wait(10); assert.equal(c.phase, 'done'); assert.equal(c.champ, 2); c.close();
 });
+
+test('lobby: only the host switches home and away, and stays the host', async () => {
+  const r = new Room('SIDE', { speed: 100 }), a = person(), b = person(); r.join(a, { name: 'Ann' }, 'ta'); r.handle(a, { type: 'settings', swap: true }); assert.equal(a.last('lobby').you, 1, 'even before a friend joins'); r.join(b, { name: 'Bob' }, 'tb');
+  let l = b.last('lobby'); assert.equal(l.you, 0); assert.equal(l.host, 1); r.handle(b, { type: 'settings', swap: true, innings: 9 }); assert.equal(r.settings.innings, 3); assert.equal(r.seatOf(b), 0); r.handle(a, { type: 'settings', innings: 5 }); assert.equal(r.settings.innings, 5);
+  r.handle(b, { type: 'ready', ready: true }); r.handle(a, { type: 'settings', swap: true }); assert.equal(b.last('lobby').players[1].ready, false); r.handle(a, { type: 'settings', swap: true });
+  for (const c of [a, b]) r.handle(c, { type: 'ready', ready: true }); await wait(70); assert.equal(r.phase, 'await'); assert.equal(b.last('start').you, 0); r.handle(b, { type: 'pitch', pitch: 'four', x: 0, y: 0.8, charge: 0.8 }); assert.equal(r.phase, 'flight', 'home pitches first');
+  r.finish(0, 'final'); for (const c of [a, b]) r.handle(c, { type: 'rematch' }); l = a.last('lobby'); assert.equal(l.you, 0); assert.equal(l.host, 0, 'sides change for the rematch, the host does not'); r.leave(a, true); assert.equal(b.last('lobby').host, b.last('lobby').you, 'the other player takes over'); r.close();
+});
+test('practice keeps the side you picked, after a single game or a series', async () => {
+  for (const series of [1, 3]) { const r = new Room('SOLS', { speed: 100 }), a = person(), x = makeBot(r, 100); r.join(a, {}, 'ta'); r.join(x.conn, x.profile, null); r.handle(a, { type: 'settings', swap: true, series }); assert.equal(r.seatOf(a), 1); r.start();
+    for (let i = 0; i < 2 && r.phase !== 'lobby'; i++) { r.finish(r.seatOf(a), 'final'); r.handle(a, { type: 'rematch' }); } assert.equal(r.phase, 'lobby'); assert.equal(r.seatOf(a), 1); assert.equal(a.last('lobby').host, 1); r.close(); }
+});

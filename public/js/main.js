@@ -48,7 +48,7 @@ setInterval(ping, 2500);
 
 // ---------- state ----------
 let G = null, lobby = null, cup = null, screen = 'home';
-const table = () => lobby || cup, isHost = () => (lobby ? lobby.you === 0 : !!cup && cup.phase === 'lobby' && cup.you === cup.host), showTable = () => (lobby ? showLobby() : showCup());
+const table = () => lobby || cup, isHost = () => (lobby ? lobby.you === lobby.host : !!cup && cup.phase === 'lobby' && cup.you === cup.host), showTable = () => (lobby ? showLobby() : showCup());
 const names = () => G.players.map((p) => p.name), pitching = () => G.state.pitcher === G.you, otherName = () => G.players[1 - G.you].name;
 const on = {
   pong(m) { const r = performance.now() - m.t; rtt = rtt ? rtt * 0.7 + r * 0.3 : r; },
@@ -296,11 +296,11 @@ function invite(code, text, share) { // the code, the link and a way to send it
 }
 function showLobby() {
   const at = ui.querySelector('.lobby')?.scrollTop || 0, along = ui.querySelector('.maps')?.scrollLeft || 0; screen = 'lobby'; hud.hidden = true; modal.hidden = true;
-  const m = lobby, host = m.you === 0, me = m.players[m.you], S = m.settings, full = m.players[0] && m.players[1];
+  const m = lobby, host = m.you === m.host, me = m.players[m.you], S = m.settings, full = m.players[0] && m.players[1];
   const who = (p, side) => { if (p) engine.prepare(p.profile); return h('div.who', {}, h('div.bar', {}, h('i', { css: { background: p?.profile.look.primary || '#2e2742' } }), h('i', { css: { background: p?.profile.look.secondary || '#2e2742' } })), h('div.in', {}, p ? [h('h3', {}, p.profile.name), h('p.dim', {}, `${D.PITCHER_TYPES[p.profile.pitcher.type].name} · ${D.HITTER_TYPES[p.profile.hitter.type].name}`), h('p.st' + (p.ready ? '.ok' : ''), {}, p.ready ? 'Ready' : 'Getting ready')] : [h('h3.dim', {}, 'Open seat'), h('p.dim', {}, 'Waiting for someone to join')], h('p.dim', {}, side))); };
   ui.replaceChildren(h('main.lobby', {},
     h('div.top', {}, m.solo ? h('h2', {}, 'Practice match') : invite(m.code, 'Send your friend this link:', 'Play me in Baseball Versus'), h('div.chips', {}, h('button.btn', { onclick: () => locker('team') }, 'Team and lockers'), h('button.btn', { onclick: leave }, 'Leave'))),
-    h('div.duel', {}, who(m.players[1], 'Away, hits first'), h('div.vs2', {}, 'VS'), who(m.players[0], 'Home, pitches first')),
+    h('div.duel', {}, who(m.players[1], 'Away, hits first'), h('div.vs2', {}, 'VS', host && h('button.btn', { onclick: () => { sfx.pick(); send({ type: 'settings', swap: true }); } }, 'Switch sides')), who(m.players[0], 'Home, pitches first')),
     setup(S, host, h('button.btn' + (me.ready ? '.on' : '.go'), { css: { 'font-size': '24px', padding: '14px 40px' }, onclick: () => { sfx.click(); send({ type: 'ready', ready: !me.ready }); } }, me.ready ? (full ? 'Ready. Waiting…' : 'Ready. Waiting for a player') : 'Ready up'))));
   ui.querySelector('.lobby').scrollTop = at; ui.querySelector('.maps').scrollLeft = along;
 }
