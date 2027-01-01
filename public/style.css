@@ -253,3 +253,12 @@ p.call{background:var(--ink3);border-left:4px solid var(--gold);padding:10px 14p
 .touch .chg{padding:8px 10px;min-height:36px;font-size:14px}
 @media(orientation:portrait){.touch .power{padding:7px 9px}.touch .power .h:first-child{display:none}.touch .power .h{align-items:center}.touch .power .h b{font-size:15px}.touch .chg{padding:6px 8px;font-size:13.5px}}
 @media(orientation:portrait){.touch .arsenal{bottom:calc(162px + var(--sb))}}
+
+/* stealing and pickoffs */
+.run{position:absolute;left:22px;top:158px;width:232px;background:var(--ink);border-radius:4px;padding:10px 12px;display:grid;gap:7px}.run[hidden]{display:none}.run small{font-size:15px;line-height:1.25;color:var(--dim)}.run .btn{padding:9px 10px;font-size:19px}.run .btn.on{background:var(--gold);color:#14111f}.run .btn:disabled{opacity:.4}
+#hud:has(.fight) .run,#hud:has(.ask) .run{display:none}
+.touch .run{left:calc(10px + var(--sl));top:calc(104px + var(--st));width:150px;padding:7px 8px;gap:5px}.touch .run small{font-size:13px}.touch .run .btn{padding:11px 6px;font-size:16px}
+@media(min-width:1000px) and (max-width:1420px){:root:not(.touch) body:not(.touch) .hint{max-width:calc(100vw - 690px);white-space:normal;text-align:center}}
+@media(orientation:landscape){.touch .run.p{left:auto;right:calc(140px + var(--sr));top:auto;bottom:calc(14px + var(--sb));width:108px}}
+@media(orientation:portrait){.touch .run{top:calc(216px + var(--st))}}
+@media(orientation:portrait){.touch .power.bat{bottom:calc(146px + var(--sb))}}

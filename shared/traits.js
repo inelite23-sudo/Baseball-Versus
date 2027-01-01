@@ -45,6 +45,10 @@ export const PITCHER_PERKS = {
   rescue: { name: 'Full Count Calm', blurb: 'With three balls, you miss by half as much.', when: (c) => c.balls === 3, fx: { spread: 0.5 } },
 };
 
+// A hitter sees the ball a little worse from a pitcher who throws from his own side.
+export const SAME_HAND = { window: 0.94, reach: 0.97, ev: 0.97 };
+const SIG_FX = { crusher: { reach: 1.07, ev: 1.04 }, captain: { ev: 1.06, window: 1.06 } }; // power-ups that work like a trait for one pitch
+
 const ADD = new Set(['mph', 'speed', 'loft']);
 function fold(list, ctx, sure) { // sure: only count what is certain before the pitch
   const m = { window: 1, reach: 1, ev: 1, spread: 1, brk: 1, cost: 1, mph: 0, speed: 0, loft: 0, on: [], off: [] };
@@ -55,8 +59,7 @@ function fold(list, ctx, sure) { // sure: only count what is certain before the 
   }
   return m;
 }
-// sig 'crusher' treats every pitch as inside; 'captain' hits as if the bases were loaded.
-export const hitterMods = (type, perk, ctx, { sure = false, sig } = {}) => fold([HITTER_TRAITS[type.trait], HITTER_PERKS[perk]], sig === 'crusher' ? { ...ctx, inside: 0.25 } : sig === 'captain' ? { ...ctx, on: 3, risp: true } : ctx, sure);
+export const hitterMods = (type, perk, ctx, { sure = false, sig } = {}) => { const m = fold([HITTER_TRAITS[type.trait], HITTER_PERKS[perk]], ctx, sure); for (const fx of [ctx.sameHand && SAME_HAND, SIG_FX[sig]]) for (const k in fx || {}) m[k] *= fx[k]; return m; };
 export const pitcherMods = (type, perk, ctx) => fold([PITCHER_TRAITS[type.trait], PITCHER_PERKS[perk]], ctx, false);
 
 // The part of ctx both players can see before the pitch.

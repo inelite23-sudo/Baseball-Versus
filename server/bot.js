@@ -1,7 +1,7 @@
 // A computer opponent that plays through the same messages a person's browser would send.
 import { PITCHES, HITTER_TYPES, PITCHER_TYPES, SKINS, COLORS, BUILDS, SLOTS, CELEBRATIONS, STANCES, SWINGS, statsFor, surprise, DEFAULT_PROFILE, LINEUP, BULLPEN } from '../shared/data.js';
 import { HITTER_PERKS, PITCHER_PERKS } from '../shared/traits.js';
-import { isStrike, gauss, SWING_LEAD, WINDUP } from '../shared/physics.js';
+import { isStrike, gauss, SWING_LEAD, WINDUP, stealer, PICKOFFS } from '../shared/physics.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const SKILL = { // the computer gets the same forgiving swing as you, so on Rookie its own aim is far worse
@@ -50,6 +50,9 @@ export function makeBot(room, speed = 1, profile = botProfile()) {
         const s = m.state, pitching = s.pitcher === me;
         const next = pitching && s.stamina[me] < 34 ? s.fresh[me].findIndex((v, k) => k !== s.arm[me] && !s.used[me][k]) : -1; if (next >= 0) return later(1.2, () => act({ type: 'sub', arm: next })); // a tired arm comes out
         if (s.energy[me] >= 100 && Math.random() < 0.5) later(0.4, () => act({ type: 'arm' }));
+        const from = stealer(s.bases);
+        if (from && pitching && s.throws < PICKOFFS && Math.random() < 0.13) return later(1 + Math.random(), () => act({ type: 'pickoff' }));
+        if (from && !pitching && Math.random() < (room.legs(me)[from - 1] - 2.5) * 0.035) later(0.3 + Math.random() * 0.8, () => act({ type: 'steal', on: true }));
         if (pitching) later(1.4 + Math.random() * 1.6, () => {
           const men = room.men(), arm = men[me].pitcher;
           const ahead = s.strikes === 2, behind = s.balls >= 2;

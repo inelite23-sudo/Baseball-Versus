@@ -5,7 +5,7 @@ import { Room, applySettings } from './room.js';
 
 export const CUP_MAX = 12;
 const FIRST_MS = 10000, NEXT_MS = 45000, REJOIN_MS = 120000, EMPTY_MS = 180000;
-const PLAY = new Set(['arm', 'power', 'pitch', 'swing', 'take', 'charge', 'punch', 'skip', 'emote', 'sub', 'claim']);
+const PLAY = new Set(['arm', 'power', 'pitch', 'swing', 'take', 'charge', 'punch', 'skip', 'emote', 'sub', 'claim', 'steal', 'pickoff']);
 
 // Who meets whom in round one, as places in the draw. Early places get the byes, and two byes never meet.
 export function draw(n) { let o = [0, 1]; while (o.length < n) { const s = o.length * 2; o = o.flatMap((p) => [p, s - 1 - p]); } return o.map((p) => (p < n ? p : null)); }

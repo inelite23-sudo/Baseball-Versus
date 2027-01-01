@@ -2,7 +2,7 @@ import { WEATHER, BALLS, TIMES, CROWDS, FILLS, DEFAULT_SETTINGS, cleanPark, park
 import { roster, MAPS, TEMPOS, INNINGS, SERIES, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, styleMods, cleanProfile, cleanPower, powerKey, facing, LINEUP, BULLPEN } from '../shared/data.js';
 import { hitterMods, pitcherMods, situation } from '../shared/traits.js';
 import { Brawl } from './brawl.js';
-import { buildPitch, resolveSwing, simulateHit, resolvePlay, advance, walk, isStrike, isPainted, homeToFirst, WINDUP } from '../shared/physics.js';
+import { buildPitch, resolveSwing, simulateHit, resolvePlay, advance, walk, isStrike, isPainted, homeToFirst, WINDUP, stealer, stealOdds, pickOdds, PICKOFFS, ERROR_CHANCE } from '../shared/physics.js';
 
 const PITCH_CLOCK = 25000, REJOIN_MS = 180000, SOLO_REJOIN_MS = 600000, CLAIM_MS = 45000, MERCY = 10, MAX_INNING_EXTRA = 6, HALF_CAP = 8, CHARGE_MS = 6000, BRAWL_INTRO = 3000, DAZED = 4, REST = 10, TIRE = 1.45, EMOTE_MS = 4200, NEXT_GAME_MS = 25000;
 // who stands on which base (as places in the batting order) once the runners have moved. keep: runners nobody pushed stay put
@@ -53,7 +53,7 @@ export class Room {
     if (s.gone) { this.cancel(s.gone); s.gone = null; }
     this.lobby();
     if (this.phase !== 'lobby') { this.send(i, { type: 'start', you: i, resumed: true, ...this.view() }); this.send(1 - i, { type: 'peer', online: true }); this.tellGone(i); }
-    if (this.phase === 'await') this.send(i, { type: 'await', state: this.state(), clock: PITCH_CLOCK });
+    if (this.phase === 'await') this.send(i, { type: 'await', state: this.state(), clock: PITCH_CLOCK }); if (this.phase === 'await' && this.g.steal && i !== this.g.pitcher) this.send(i, { type: 'steal', on: true });
     if (this.phase === 'charge') this.send(i, { type: 'charge', seat: 1 - this.g.pitcher, ms: Math.max(0, this.offerEnd - performance.now()) });
     if (this.phase === 'brawl') { this.send(i, { type: 'brawl', intro: 0, hp: this.fight?.hp }); if (this.fight) this.send(i, { type: 'fight', act: 'bell', ms: Math.max(0, this.fight.end - this.fight.now()) }); }
     if (this.phase === 'over') this.send(i, { ...this.ended, ms: Math.max(0, this.nextAt - performance.now()) });
@@ -114,6 +114,9 @@ export class Room {
         if (g && !g.over && !g.armed[i]) { s.profile.power = cleanPower(m.power); this.all({ type: 'power', seat: i, power: s.profile.power }); }
         break;
       case 'sub': this.bringIn(i, m.arm); break;
+      case 'steal': // the hitter sends a runner on the next pitch. Only the hitter is told
+        if (this.phase === 'await' && i === 1 - g.pitcher) { g.steal = m.on ? stealer(g.bases) : 0; this.send(i, { type: 'steal', on: !!g.steal }); } break;
+      case 'pickoff': if (this.phase === 'await' && i === g.pitcher) this.pickoff(); break;
       case 'claim': { const o = this.seats[1 - i]; if (o?.gone && g && !g.over && performance.now() - o.goneAt >= this.claim) { this.cancel(o.gone); o.gone = null; o.quit(); } break; }
       case 'pitch': if (this.phase === 'await' && i === g.pitcher) this.throwPitch(m); break;
       case 'swing': if (this.phase === 'flight' && i === 1 - g.pitcher && m.id === g.pitchId) this.settle({ t: num(m.t, -2, 9, 9), x: num(m.x, -2, 2, 0), y: num(m.y, -1, 3, 0.8), power: !!m.power }); break;
@@ -137,7 +140,7 @@ export class Room {
     if (fresh) this.set = { best: this.cup ? 1 : this.settings.series, wins: [0, 0], lines: [[], []], done: false };
     this.phase = 'intro'; // nobody can pitch until the introductions are done
     const line = () => ({ runs: 0, hits: 0, hr: 0, k: 0, bb: 0, pitches: 0, topMph: 0, topEv: 0, far: 0, ko: 0, pp: 0, aces: 0 });
-    this.g = { inning: 1, top: true, pitcher: 0, balls: 0, strikes: 0, outs: 0, bases: [false, false, false], score: [0, 0], frames: [[], []], energy: [30, 30], armed: [false, false], stamina: [100, 100], pitchId: 0, stats: [line(), line()], mad: [false, false], dazed: [0, 0], last: null, streak: 0, hot: [0, 0], fans: 0, over: false, up: [0, 0], due: false, on: [null, null, null], arm: [0, 0], fresh: [0, 1].map(() => Array(BULLPEN).fill(100)), used: [0, 1].map(() => Array(BULLPEN).fill(false)) };
+    this.g = { inning: 1, top: true, pitcher: 0, balls: 0, strikes: 0, outs: 0, bases: [false, false, false], score: [0, 0], frames: [[], []], energy: [30, 30], armed: [false, false], stamina: [100, 100], pitchId: 0, stats: [line(), line()], mad: [false, false], dazed: [0, 0], last: null, streak: 0, hot: [0, 0], fans: 0, over: false, up: [0, 0], due: false, on: [null, null, null], arm: [0, 0], steal: 0, go: 0, throws: 0, fresh: [0, 1].map(() => Array(BULLPEN).fill(100)), used: [0, 1].map(() => Array(BULLPEN).fill(false)) };
     this.g.frames[1][0] = 0;
     this.all0({ type: 'start', resumed: false }); this.tellGone(0); this.tellGone(1);
     this.after(4200, () => this.nextPitch());
@@ -149,18 +152,18 @@ export class Room {
   series() { const { best, wins, lines, done } = this.set; return best > 1 ? structuredClone({ best, wins, lines, done }) : null; }
   view() { return { career: this.career?.id, series: this.series(), players: this.seats.map((s) => s?.profile), settings: this.settings, state: this.state() }; }
   state() {
-    const { inning, top, pitcher, balls, strikes, outs, bases, score, frames, energy, armed, stamina, stats, pitchId, mad, dazed, last, streak, hot, up, on, arm, fresh, used } = this.g;
-    return structuredClone({ inning, top, pitcher, balls, strikes, outs, bases, score, frames, energy, armed, stamina, stats, pitchId, mad, dazed, last, streak, hot, up, on, arm, used, fresh: fresh.map((f, i) => f.map((v, k) => (k === arm[i] ? stamina[i] : v))) });
+    const { inning, top, pitcher, balls, strikes, outs, bases, score, frames, energy, armed, stamina, stats, pitchId, mad, dazed, last, streak, hot, up, on, arm, fresh, used, throws } = this.g;
+    return structuredClone({ inning, top, pitcher, balls, strikes, outs, bases, score, frames, energy, armed, stamina, stats, pitchId, mad, dazed, last, streak, hot, up, on, arm, used, throws, fresh: fresh.map((f, i) => f.map((v, k) => (k === arm[i] ? stamina[i] : v))) });
   }
   men() { return facing(this.seats.map((s) => s.profile), this.g); } // the pitcher and the batter right now, by seat
   stepUp() { const g = this.g; if (g.due) { g.due = false; const b = 1 - g.pitcher; g.up[b] = (g.up[b] + 1) % LINEUP; } }
   bringIn(i, k) { // a pitching change, before the pitch. Whoever leaves the mound is done for the game
     const g = this.g; if (this.phase !== 'await' || i !== g.pitcher || !Number.isInteger(k) || k < 0 || k >= BULLPEN || k === g.arm[i] || g.used[i][k]) return;
-    const old = g.arm[i]; g.used[i][old] = true; g.fresh[i][old] = g.stamina[i]; g.arm[i] = k; g.stamina[i] = g.fresh[i][k]; g.hot[i] = g.dazed[i] = g.streak = 0; g.last = null; this.cancel(this.clock);
+    const old = g.arm[i]; g.used[i][old] = true; g.fresh[i][old] = g.stamina[i]; g.arm[i] = k; g.stamina[i] = g.fresh[i][k]; g.hot[i] = g.dazed[i] = g.streak = g.steal = 0; g.last = null; this.cancel(this.clock);
     this.all({ type: 'sub', seat: i, state: this.state(), clock: PITCH_CLOCK }); this.windClock();
   }
   nextPitch() {
-    const g = this.g; if (!g || g.over) return; this.stepUp();
+    const g = this.g; if (!g || g.over) return; this.stepUp(); g.steal = 0;
     if (this.seats.some((s) => !s || (!s.conn && !s.bot))) { this.phase = 'paused'; return; }
     this.phase = 'await'; for (const w of this.watchers) w.live = true;
     this.all({ type: 'await', state: this.state(), clock: PITCH_CLOCK });
@@ -183,16 +186,16 @@ export class Room {
     const fm = focusMods(pp.pitcher.focus[type]); g.pm.mph += fm.mph; g.pm.spread *= fm.spread; g.pm.brk *= fm.brk;
     const park = parkFor(this.settings); g.pm.mph += park.mph; g.pm.spread *= park.spread;
     g.streak = g.last === type ? g.streak + 1 : 1; g.offspeed = g.last && Math.abs(PITCHES[g.last].mph - PITCHES[type].mph) >= 9; g.last = type;
-    if (g.sigP === 'workhorse') g.stamina[g.pitcher] = Math.min(100, g.stamina[g.pitcher] + 40);
+    if (g.sigP === 'workhorse') g.stamina[g.pitcher] = Math.min(100, g.stamina[g.pitcher] + 20);
     if (g.dazed[g.pitcher] > 0) { g.dazed[g.pitcher]--; g.pm.spread *= 1.35; }
     g.live = buildPitch({ type, x, y, charge, acc: num(m.acc, -1, 1, 0), slot: pp.pitcher.slot, mods: g.pm, stats, stamina: g.stamina[g.pitcher], hand: pp.look.throws, map: park, tempo: T.mult, ease: T, sig: g.sigP, slow: g.sigH === 'sharpshooter' }, this.rng);
     g.stamina[g.pitcher] = Math.max(0, g.stamina[g.pitcher] - PITCHES[type].cost * TIRE * (2.6 - stats.stamina * 0.17) * g.pm.cost * (charge > 0.93 ? 1.6 : 1));
     // perfect deliveries build energy, faster the longer you keep it up
     if (g.live.perfect) { g.hot[g.pitcher]++; g.stats[g.pitcher].aces++; this.gain(g.pitcher, 4 + Math.min(4, g.hot[g.pitcher])); } else g.hot[g.pitcher] = 0;
     g.stats[g.pitcher].pitches++; g.stats[g.pitcher].topMph = Math.max(g.stats[g.pitcher].topMph, g.live.mph);
-    g.pitchId++; this.phase = 'flight';
+    g.pitchId++; this.phase = 'flight'; g.go = g.steal; g.steal = 0;
     const eye = statsFor(HITTER_TYPES, hh.hitter, hh.look.build).eye;
-    const msg = { type: 'pitch', id: g.pitchId, pitch: g.live, sigP: g.sigP, sigH: g.sigH, energy: g.energy, stamina: g.stamina, hot: g.hot[g.pitcher], read: Math.max(0.12, 0.82 - eye * 0.065), foresight: g.sigH === 'oracle' };
+    const msg = { type: 'pitch', id: g.pitchId, pitch: g.live, sigP: g.sigP, sigH: g.sigH, energy: g.energy, stamina: g.stamina, hot: g.hot[g.pitcher], read: Math.max(0.12, 0.82 - eye * 0.065), foresight: g.sigH === 'oracle', go: g.go };
     const lag = Math.min(0.3, ((p.conn?.rtt || 0) + (h.conn?.rtt || 0)) / 2000);
     // The pitcher's view starts a touch later so the hitter's swing arrives in time to look live.
     this.send(bat, { ...msg, hold: 0 }); this.send(g.pitcher, { ...msg, hold: lag }); this.show({ ...msg, hold: lag + 0.1, foresight: false });
@@ -209,10 +212,11 @@ export class Room {
     // seeing the same pitch again and again makes it easier to time; a big change of speed makes it harder
     const read = (1 + 0.05 * Math.min(4, Math.max(0, g.streak - 2))) * (g.offspeed ? 0.95 : 1), daze = g.dazed[bat] > 0 ? 0.88 : 1; if (g.dazed[bat] > 0) g.dazed[bat]--;
     const paint = isPainted(pitch.target); // a pitch on the black is hard to square up
-    const ease = { ...base, window: (pitch.perfect ? 0.86 : 1) * base.window * hm.window * form.window * g.pm.window * read * daze * (g.sigP === 'closer' ? 0.68 : 1), reach: (paint ? 0.87 : 1) * (pitch.perfect ? 0.95 : 1) * base.reach * map.reach * hm.reach * form.reach * g.pm.reach * (g.sigP === 'intimidator' ? 0.75 : 1) * (g.sigH === 'slicer' ? 1.4 : 1) }; stats.speed = Math.min(12, stats.speed + hm.speed + form.speed);
+    const ease = { ...base, window: (pitch.perfect ? 0.86 : 1) * base.window * hm.window * form.window * g.pm.window * read * daze * (g.sigP === 'closer' ? 0.84 : 1), reach: (paint ? 0.87 : 1) * (pitch.perfect ? 0.95 : 1) * base.reach * map.reach * hm.reach * form.reach * g.pm.reach * (g.sigP === 'intimidator' ? 0.88 : 1) * (g.sigH === 'slicer' ? 1.18 : 1) }; stats.speed = Math.min(12, stats.speed + hm.speed + form.speed);
     const out = { type: 'result', id: g.pitchId, swing, target: pitch.target, notes: { hit: hm.on, bad: hm.off, pitch: g.pm.on }, speed: stats.speed, paint, perfect: pitch.perfect };
-    let ms = 1500; const strike = isStrike(pitch.target, pitch.laser ? 0.055 : 0);
-    const endBatter = () => { g.balls = 0; g.strikes = 0; g.last = null; g.streak = 0; g.due = true; };
+    let ms = 1500; const strike = isStrike(pitch.target, pitch.laser ? 0.03 : 0);
+    const endBatter = () => { g.balls = 0; g.strikes = 0; g.last = null; g.streak = g.throws = 0; g.due = true; };
+    const go = g.go; g.go = 0;
     const strikeOut = () => { g.outs++; g.stats[P].k++; g.fans++; this.gain(P, 26); g.stamina[P] = Math.min(100, g.stamina[P] + 4); out.k = true; if (g.fans === 3 && g.outs === 3) { out.side = true; this.gain(P, 20); } ms = 2900; endBatter(); };
 
     if (!swing) {
@@ -223,7 +227,7 @@ export class Room {
         const w = walk(g.bases); g.bases = w.bases; g.on = shift(g.on, w.moves, g.up[bat], true); out.moves = w.moves; this.score(bat, w.runs); g.stats[bat].bb++; out.runs = w.runs; ms = 2600; endBatter();
       }
     } else {
-      const hit = resolveSwing({ pitch, ...swing, stats, bats: hp.look.bats, sig: g.sigH, ease, ev: hm.ev * form.ev * map.ev * (paint ? 0.93 : 1), loft: form.loft + g.pm.loft - (g.sigP === 'groundskeeper' ? 24 : 0) }, this.rng);
+      const hit = resolveSwing({ pitch, ...swing, stats, bats: hp.look.bats, sig: g.sigH, ease, ev: hm.ev * form.ev * map.ev * (paint ? 0.93 : 1), loft: form.loft + g.pm.loft - (g.sigP === 'groundskeeper' ? 13 : 0) }, this.rng);
       out.timing = hit.timing; out.dt = hit.dt; out.read = { tn: hit.tn, at: hit.at, touch: hit.touch, pp: hit.pp, la: hit.contact ? Math.round(hit.la) : null, ev: hit.contact ? Math.round(hit.ev * 2.237) : null }; if (hit.pp) { g.stats[bat].pp++; this.gain(bat, 10); }
       if (!hit.contact) { out.kind = 'miss'; this.gain(P, 11); if (++g.strikes >= 3) strikeOut(); }
       else {
@@ -231,32 +235,45 @@ export class Room {
         if (hit.foul) { out.kind = 'foul'; this.gain(bat, 6); if (g.strikes < 2) g.strikes++; ms = 2300; }
         else {
           const sim = simulateHit(hit, map);
-          const play = resolvePlay(sim, map, stats.speed, g.sigH === 'comet', g.bases, g.outs, this.rng, this.legs(bat));
+          const play = resolvePlay(sim, map, stats.speed, g.sigH === 'comet', g.bases, g.outs, this.rng, this.legs(bat), go);
           const end = play.at, far = Math.hypot(end[0], end[2]);
           out.kind = 'play'; out.play = play; out.ft = Math.round(far * 3.281); out.evMph = Math.round(hit.ev * 2.237);
-          const adv = advance(play, g.bases, g.outs, stats.speed);
+          const adv = advance(play, g.bases, g.outs, stats.speed, go);
           out.moves = adv.moves; out.runs = adv.runs; g.bases = adv.bases; g.on = shift(g.on, adv.moves, g.up[bat]); g.outs = adv.outs;
           this.score(bat, adv.runs);
           const L = g.stats[bat]; L.topEv = Math.max(L.topEv, out.evMph);
-          if (play.bases) { L.hits++; this.gain(bat, 14 + play.bases * 5); if (play.result === 'HR') { L.hr++; L.far = Math.max(L.far, out.ft); } }
+          if (play.error) this.gain(bat, 8); // reaching on an error is not a hit
+          else if (play.bases) { L.hits++; this.gain(bat, 14 + play.bases * 5); if (play.result === 'HR') { L.hr++; L.far = Math.max(L.far, out.ft); } }
           else this.gain(P, play.result === 'DP' ? 28 : 14);
           ms = (Math.max(play.time, Math.min(play.arrive || 0, play.time + 2.4), play.relay?.arrive || 0, ...Object.values(play.tags || {}).map((s) => play.time + s)) + (play.result === 'HR' ? 8.2 : 1.9)) * 1000; // homers get a trot home and a dance
           endBatter();
         }
       }
     }
+    if (go && g.outs < 3 && ['ball', 'strike', 'miss'].includes(out.kind)) { // the catcher throws to the base
+      const safe = this.rng() < stealOdds(this.legs(bat)[go - 1], pitch, go); this.moveRunner(go, safe); this.gain(safe ? bat : P, safe ? 8 : 12); out.steal = { from: go, safe }; ms = Math.max(ms, 3600);
+    }
     const next = this.afterPlay();
     if (next === 'switch' && g.outs < 3) out.capped = true;
     out.state = this.state(); out.ms = ms; out.next = next;
     const fight = out.kind === 'hbp' && next === 'pitch' && this.settings.brawls; if (fight) { out.offer = true; ms = 1300; }
     this.all(out); if (out.runs) this.cup?.score();
-    const go = () => {
-      g.skip = g.gloat = null; if (fight) return this.offer();
-      if (next === 'over') { const [a, b] = g.score; return this.finish(a > b ? 0 : a < b ? 1 : -1, 'final'); }
-      if (next === 'switch') { this.changeSides(); return; }
-      this.nextPitch();
-    };
-    this.nextT = this.after(ms, go); g.skip = out.play?.result === 'HR' ? go : null; g.gloat = out.k ? go : null;
+    const done = () => { g.skip = g.gloat = null; if (fight) return this.offer(); this.carryOn(next); };
+    this.nextT = this.after(ms, done); g.skip = out.play?.result === 'HR' ? done : null; g.gloat = out.k ? done : null;
+  }
+  carryOn(next) {
+    if (next === 'over') { const [a, b] = this.g.score; return this.finish(a > b ? 0 : a < b ? 1 : -1, 'final'); }
+    if (next === 'switch') return this.changeSides(); this.nextPitch();
+  }
+  moveRunner(from, safe) { // one runner goes up a base, or is out
+    const g = this.g; g.bases = [...g.bases]; g.on = [...g.on]; if (safe) { g.bases[from] = true; g.on[from] = g.on[from - 1]; } else g.outs++; g.bases[from - 1] = false; g.on[from - 1] = null;
+  }
+  // The pitcher throws to a base before the pitch. It nearly always catches a runner who was about to steal, and almost never one who was not.
+  pickoff() {
+    const g = this.g, P = g.pitcher, from = stealer(g.bases); if (!from || g.throws >= PICKOFFS) return;
+    this.cancel(this.clock); this.phase = 'result'; g.throws++; const out = this.rng() < pickOdds(this.legs(1 - P)[from - 1], g.steal === from), wild = !out && this.rng() < ERROR_CHANCE; g.steal = 0;
+    if (out || wild) this.moveRunner(from, wild); if (out) this.gain(P, 12); g.stamina[P] = Math.max(0, g.stamina[P] - 1.5);
+    const next = this.afterPlay(); this.all({ type: 'pickoff', from, out, wild, state: this.state(), next }); this.nextT = this.after(out || wild ? 3200 : 2400, () => this.carryOn(next));
   }
 
   // ---- hit by a pitch: take your base, or settle it on the mound ----
@@ -293,7 +310,7 @@ export class Room {
   changeSides() {
     const g = this.g; g.fans = 0; this.stepUp();
     if (!g.top) g.inning++;
-    g.top = !g.top; g.pitcher = 1 - g.pitcher; g.outs = g.balls = g.strikes = 0; g.last = null; g.streak = 0; g.dazed = [0, 0];
+    g.top = !g.top; g.pitcher = 1 - g.pitcher; g.throws = g.steal = g.outs = g.balls = g.strikes = 0; g.last = null; g.streak = 0; g.dazed = [0, 0];
     g.stamina = g.stamina.map((s, i) => (i === g.pitcher ? Math.min(100, s + REST) : s));
     g.armed = [false, false];
     const extra = g.inning > this.settings.innings; g.bases = [false, extra, false]; g.on = [null, extra ? (g.up[1 - g.pitcher] + LINEUP - 1) % LINEUP : null, null]; // the last batter of the order so far starts on second

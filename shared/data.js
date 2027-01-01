@@ -69,17 +69,17 @@ export const PITCHER_TYPES = {
   flamethrower: {
     name: 'Flamethrower', blurb: 'Overpower them. Aim is a suggestion.',
     trait: 'gas', stats: { velocity: 8, control: 3, movement: 4, stamina: 5 },
-    sig: { name: 'Solar Flare', blurb: 'Next pitch is 9 mph faster and wrapped in fire.' },
+    sig: { name: 'Solar Flare', blurb: 'Next pitch is 5 mph faster and wrapped in fire.' },
   },
   surgeon: {
     name: 'Surgeon', blurb: 'Lives on the black. Never misses a spot.',
     trait: 'corners', stats: { velocity: 4, control: 8, movement: 4, stamina: 4 },
-    sig: { name: 'Laser Guide', blurb: 'Next pitch goes exactly where you aim, and the zone grows.' },
+    sig: { name: 'Laser Guide', blurb: 'Next pitch lands very close to where you aim, and the zone grows a touch.' },
   },
   illusionist: {
     name: 'Illusionist', blurb: 'Deception first. Make them guess.',
     trait: 'mixer', stats: { velocity: 4, control: 4, movement: 7, stamina: 5 },
-    sig: { name: 'Phantom Ball', blurb: 'Next pitch vanishes for the middle of its flight.' },
+    sig: { name: 'Phantom Ball', blurb: 'Next pitch vanishes for a moment in the middle of its flight.' },
   },
   bender: {
     name: 'Gravity Bender', blurb: 'Physics is a negotiation.',
@@ -89,22 +89,22 @@ export const PITCHER_TYPES = {
   closer: {
     name: 'Closer', blurb: 'Runners on? Good. An audience.',
     trait: 'escape', stats: { velocity: 7, control: 5, movement: 5, stamina: 3 },
-    sig: { name: 'Lights Out', blurb: 'The hitter’s timing window shrinks by a third on the next pitch.' },
+    sig: { name: 'Lights Out', blurb: 'The hitter’s timing window shrinks by 16% on the next pitch.' },
   },
   workhorse: {
     name: 'Workhorse', blurb: 'Gets stronger while everyone else gets tired.',
     trait: 'grinder', stats: { velocity: 5, control: 5, movement: 4, stamina: 7 },
-    sig: { name: 'Second Wind', blurb: 'Get 40% of your arm back and throw the next pitch with near-perfect aim.' },
+    sig: { name: 'Second Wind', blurb: 'Get 20% of your arm back and throw the next pitch with better aim.' },
   },
   intimidator: {
     name: 'Intimidator', blurb: 'Owns the inside half. Hits hard in a brawl.',
     trait: 'brushback', brawl: 1.15, stats: { velocity: 7, control: 4, movement: 4, stamina: 5 },
-    sig: { name: 'Death Stare', blurb: 'The hitter’s ring shrinks by a quarter on the next pitch.' },
+    sig: { name: 'Death Stare', blurb: 'The hitter’s ring shrinks by 12% on the next pitch.' },
   },
   groundskeeper: {
     name: 'Groundskeeper', blurb: 'Nothing leaves the infield.',
     trait: 'worms', stats: { velocity: 3, control: 6, movement: 6, stamina: 5 },
-    sig: { name: 'Anvil', blurb: 'Next pitch drops like an anvil. If it is hit, it stays on the ground.' },
+    sig: { name: 'Anvil', blurb: 'Next pitch drops more. If it is hit, it tends to stay low.' },
   },
 };
 
@@ -112,42 +112,42 @@ export const HITTER_TYPES = {
   titan: {
     name: 'Titan', blurb: 'One swing. One crater.',
     trait: 'launch', stats: { contact: 3, power: 9, speed: 3, eye: 5 },
-    sig: { name: 'Meteor Swing', blurb: 'If you connect on the next pitch, it leaves much harder.' },
+    sig: { name: 'Meteor Swing', blurb: 'If you connect on the next pitch, it leaves 7% harder.' },
   },
   sharpshooter: {
     name: 'Sharpshooter', blurb: 'Puts the barrel on anything.',
     trait: 'spoiler', stats: { contact: 8, power: 4, speed: 4, eye: 4 },
-    sig: { name: 'Bullet Time', blurb: 'Next pitch travels a third slower.' },
+    sig: { name: 'Bullet Time', blurb: 'Next pitch travels 15% slower.' },
   },
   comet: {
     name: 'Comet', blurb: 'Turns ground balls into problems.',
     trait: 'spark', stats: { contact: 6, power: 3, speed: 9, eye: 2 },
-    sig: { name: 'Warp Legs', blurb: 'Next ball you put in play, you run at warp speed.' },
+    sig: { name: 'Warp Legs', blurb: 'If you put the next pitch in play, you get to first 20% faster.' },
   },
   oracle: {
     name: 'Oracle', blurb: 'Reads the pitch before you grip it.',
     trait: 'patient', stats: { contact: 5, power: 5, speed: 2, eye: 8 },
-    sig: { name: 'Foresight', blurb: 'See exactly where the next pitch will cross the plate.' },
+    sig: { name: 'Foresight', blurb: 'See roughly where the next pitch will cross the plate.' },
   },
   crusher: {
     name: 'Inside Crusher', blurb: 'Come inside. Please.',
     trait: 'inside', stats: { contact: 4, power: 7, speed: 4, eye: 5 },
-    sig: { name: 'Crowd the Plate', blurb: 'On the next pitch, every location counts as inside.' },
+    sig: { name: 'Crowd the Plate', blurb: 'You cover more plate: a 7% bigger ring and 4% harder contact on the next pitch.' },
   },
   slicer: {
     name: 'Outside Slicer', blurb: 'The far corner is home.',
     trait: 'away', stats: { contact: 6, power: 5, speed: 5, eye: 4 },
-    sig: { name: 'Long Reach', blurb: 'Your ring grows by 40% on the next pitch.' },
+    sig: { name: 'Long Reach', blurb: 'Your ring grows by 18% on the next pitch.' },
   },
   captain: {
     name: 'Clutch Captain', blurb: 'More runners on, more damage.',
     trait: 'rally', stats: { contact: 5, power: 6, speed: 4, eye: 5 },
-    sig: { name: 'Rally Cry', blurb: 'Hit the next pitch as if the bases were loaded.' },
+    sig: { name: 'Rally Cry', blurb: '6% harder contact and 6% easier timing on the next pitch.' },
   },
   enforcer: {
     name: 'Enforcer', blurb: 'Swings at anything. Hits hard in a brawl.',
     trait: 'badball', brawl: 1.15, stats: { contact: 5, power: 7, speed: 5, eye: 3 },
-    sig: { name: 'Berserk', blurb: 'Next swing hits 15% harder with no loss of timing.' },
+    sig: { name: 'Berserk', blurb: 'Next swing hits 8% harder with no loss of timing.' },
   },
 };
 

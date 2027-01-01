@@ -7,7 +7,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/game.test.js test/cup.test.js test/series.test.js test/team.test.js test/rejoin.test.js test/runners.test.js test/career.test.js test/power.test.js"
+    "test": "node --test test/game.test.js test/cup.test.js test/series.test.js test/team.test.js test/rejoin.test.js test/runners.test.js test/career.test.js test/power.test.js test/steal.test.js"
   },
   "engines": { "node": ">=18" }
 }

@@ -117,7 +117,7 @@ const calm = { inside: 0, y: 0.85, mph: 90, balls: 1, strikes: 1, on: 0, aimX: 0
 test('situational traits help when they should', () => {
   const f = (t, c, o) => hitterMods(HITTER_TYPES[t], null, { ...calm, ...c }, o);
   assert.ok(f('crusher', { inside: 0.2 }).ev > 1 && f('crusher', { inside: -0.2 }).ev < 1); assert.ok(f('slicer', { inside: -0.2 }).reach > 1 && f('slicer', { inside: 0.2 }).window < 1);
-  assert.ok(f('captain', { on: 3 }).ev > f('captain', { on: 1 }).ev && f('captain', { on: 0 }).ev === 1); assert.ok(f('captain', { on: 0 }, { sig: 'captain' }).ev > 1.1);
+  assert.ok(f('captain', { on: 3 }).ev > f('captain', { on: 1 }).ev && f('captain', { on: 0 }).ev === 1); assert.ok(f('captain', { on: 0 }, { sig: 'captain' }).ev > 1.05); assert.ok(f('captain', { on: 0, sameHand: true }).window < 1 && f('captain', { on: 0, sameHand: false }).window === 1);
   assert.equal(f('crusher', { inside: 0.2 }, { sure: true }).ev, 1, 'location stays secret before the pitch');
   assert.ok(pitcherMods(PITCHER_TYPES.closer, null, { ...calm, risp: true }).mph > 0);
   for (const t of Object.values(HITTER_TYPES)) assert.ok(HITTER_TRAITS[t.trait]); for (const t of Object.values(PITCHER_TYPES)) assert.ok(PITCHER_TRAITS[t.trait]);

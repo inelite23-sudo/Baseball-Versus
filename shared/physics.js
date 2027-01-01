@@ -26,19 +26,19 @@ export function buildPitch({ type, x, y, charge, acc = 0, stats, stamina, hand, 
   let mv = (0.72 + stats.movement * 0.056) * map.brk * (ease.brk ?? 1) * (mods.brk ?? 1), slip = Math.abs(off) * 0.34 * (1.5 - stats.control * 0.08) * (1 + P.wild * 0.5) * (ease.spread ?? 1) * (mods.spread ?? 1);
   const perfect = off === 0 && miss <= 0.05; // both halves of the delivery on the mark: harder, sharper and right where you aimed
   if (perfect) { mph += 1.2; spread *= 0.4; mv *= 1.07; }
-  if (sig === 'flamethrower') mph += 9;
-  if (sig === 'surgeon') spread = slip = 0;
-  if (sig === 'workhorse') { spread *= 0.25; slip *= 0.25; }
-  if (sig === 'illusionist') mv *= 1.1;
+  if (sig === 'flamethrower') mph += 5;
+  if (sig === 'surgeon') { spread *= 0.3; slip *= 0.4; }
+  if (sig === 'workhorse') { spread *= 0.6; slip *= 0.6; }
+  if (sig === 'illusionist') mv *= 1.05;
   // letting go early sails it high to the arm side, late buries it low to the glove side
   const dir = Math.sign(off), tx = clamp(x - dir * h * slip * 0.6 + gauss(rng) * spread, -1.05, 1.05), ty = clamp(y - dir * slip + gauss(rng) * spread, 0.08, 2.1);
   const pitch = {
     type, mph: Math.round(mph * 10) / 10,
-    T: (-RELEASE_Z / (mph * 0.44704)) * tempo * (slow ? 1.34 : 1),
+    T: (-RELEASE_Z / (mph * 0.44704)) * tempo * (slow ? 1.15 : 1),
     rel: [h * A.rel[0], A.rel[1], RELEASE_Z], target: [tx, ty],
-    perfect, brk: [P.arm * A.arm * h * mv, (P.rise * A.rise + A.lift - (sig === 'groundskeeper' ? 0.45 : 0)) * mv],
+    perfect, brk: [P.arm * A.arm * h * mv, (P.rise * A.rise + A.lift - (sig === 'groundskeeper' ? 0.24 : 0)) * mv],
     wob: P.wobble ? [P.wobble * mv, rng() * 6.28, 1.4 + rng() * 0.9] : null,
-    worm: sig === 'bender' ? (rng() < 0.5 ? -0.55 : 0.55) : 0,
+    worm: sig === 'bender' ? (rng() < 0.5 ? -0.34 : 0.34) : 0,
     arc: P.arc, ghost: sig === 'illusionist', fire: sig === 'flamethrower', laser: sig === 'surgeon',
   };
   return pitch;
@@ -77,8 +77,8 @@ export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig, ease = {
   const side = bats === 'L' ? -1 : 1;
   let ev = 19 + 21.5 * q ** (ease.hard ?? 1.5) + stats.power * 0.6 * q ** 3 + (pp ? 3 : 0) + (pitch.mph - 88) * 0.06 + gauss(rng) * 1.3;
   if (power) ev *= 1.09;
-  ev *= boost; if (sig === 'enforcer') ev *= 1.15;
-  if (sig === 'titan') ev = ev * 1.12 + 1;
+  ev *= boost; if (sig === 'enforcer') ev *= 1.08;
+  if (sig === 'titan') ev *= 1.07;
   let la = pp ? 22 + loft * 0.5 + gauss(rng) * 5 : 11 + loft + (-dy / r) * 40 + gauss(rng) * 5;
   const phi = tn * 52 * side + gauss(rng) * 5;
   const foul = Math.abs(phi) > 45 || (e > 0.86 && rng() < 0.65);
@@ -143,8 +143,21 @@ export const CATCH_LOW = 0.6; // a ball in the air is only an out if it is caugh
 const AIR_REACH = 1.6; // metres a fielder can stretch for a ball in the air
 export const legTime = (speed) => 3.75 - 0.09 * speed; // seconds for a runner to get from one base to the next
 const PIVOT = 1.68; // seconds from the ball reaching second to it reaching first, on an average turn
-// Decides what happens to a fair ball. bases: [first, second, third] booleans. legs: the speed of the runner on each base.
-export function resolvePlay(sim, map, speed, warp, bases, outs, rng, legs = [5, 5, 5]) {
+export const ERROR_CHANCE = 0.012; // how often a play that should be an out gets dropped
+// Stealing. Only the front runner with an open base ahead may go, and only to second or third. Returns the base he is on, or 0.
+export const stealer = (bases) => (bases[1] && !bases[2] ? 2 : bases[0] && !bases[1] ? 1 : 0);
+export const PICKOFFS = 2; // throws to a base allowed for each batter
+// His chance of beating the catcher's throw: fast runners and slow pitches help, third base is a shorter throw.
+export const stealOdds = (speed, pitch, from) => clamp(0.7 + (speed - 5) * 0.05 - (pitch.mph - 86) * 0.01 - (from === 2 ? 0.1 : 0) - (pitch.perfect ? 0.05 : 0), 0.2, 0.93);
+export const pickOdds = (speed, going) => (going ? clamp(0.8 - (speed - 5) * 0.03, 0.6, 0.9) : 0.03);
+
+export function resolvePlay(sim, map, speed, warp, bases, outs, rng, legs, go = 0) {
+  const play = fieldIt(sim, map, speed, warp, bases, outs, rng, legs, go);
+  if (!play.by || play.bases || rng() >= ERROR_CHANCE) return play;
+  return { result: 'E', how: 'Error', bases: 1, error: true, by: play.by, who: play.who, time: play.time, at: play.at, ground: play.ground, infield: true, arrive: play.time + 2 }; // everyone is safe and moves up one base
+}
+// Decides what happens to a fair ball. go: the base a stealing runner left from, or 0. bases: [first, second, third] booleans. legs: the speed of the runner on each base.
+function fieldIt(sim, map, speed, warp, bases, outs, rng, legs = [5, 5, 5], go = 0) {
   const spots = fielderSpots(map), { pts, DT, bounceAt } = sim;
   if (sim.hr) return { result: 'HR', bases: 4, by: null, time: sim.pts.length * DT, at: pts[pts.length - 1] };
   let who = -1, idx = pts.length - 1;
@@ -167,15 +180,15 @@ export function resolvePlay(sim, map, speed, warp, bases, outs, rng, legs = [5, 
   if (caught) {
     const label = sim.pts.slice(0, idx).some((p) => p[1] > 5) ? (deep < 45 ? 'Pop out' : 'Fly out') : 'Line out';
     const out = { result: 'OUT', how: label, by: name, who, time: tField, at };
-    return outs > 1 || !bases.some(Boolean) ? out : who < 6 ? doubledOff(out, bases, rng) : tagUp(out, bases, legs, rng);
+    return outs > 1 || !bases.some(Boolean) ? out : who < 6 ? doubledOff(out, bases, rng, go) : tagUp(out, bases, legs, rng, go);
   }
-  const h1 = homeToFirst(speed) * (warp ? 0.62 : 1), infield = who < 6;
+  const h1 = homeToFirst(speed) * (warp ? 0.8 : 1), infield = who < 6;
   const throwT = (b) => tField + (infield ? 0.62 : 0.85) + dist2(at, BASES[b]) / (infield ? 36 : 33) + (dist2(at, BASES[b]) > 60 ? 0.35 : 0);
   if (infield && throwT(1) < h1) {
     const out = { result: 'OUT', how: 'Ground out', by: name, who, time: tField, at, throwTo: 1, arrive: throwT(1), ground: true };
     if (!bases[0] || outs > 1) return out;
     // Runner on first: race the throw against him, then the second throw against the hitter. With the bases full the pitcher goes home first.
-    const turn = PIVOT + (rng() + rng() - 1) * 0.55, late = (b) => throwT(b % 4) - (legTime(legs[b - 2]) - 0.45), full = bases[1] && bases[2]; // he starts with a lead
+    const turn = PIVOT + (rng() + rng() - 1) * 0.55, late = (b) => throwT(b % 4) - (legTime(legs[b - 2]) - 0.45 - (go === b - 1 ? 1.4 : 0)), full = bases[1] && bases[2]; // he starts with a lead
     const two = (b) => late(b) < 0 && throwT(b % 4) + turn < h1, to = full && who === 0 && two(4) ? 4 : two(2) ? 2 : 0;
     const cover = to === 4 ? 1 : who === 2 || who === 3 ? 4 : 3, first = who === 2 ? 3 : 2;
     if (to) return { ...out, result: 'DP', how: 'Double play', throwTo: to, arrive: throwT(to % 4), outAt: to, cover, relay: { to: 1, arrive: throwT(to % 4) + turn, cover: first }, chain: [name, spots[cover].pos, spots[first].pos] };
@@ -191,18 +204,18 @@ export function resolvePlay(sim, map, speed, warp, bases, outs, rng, legs = [5, 
 }
 
 // A line drive caught in the infield: a runner who had started for the next base may not get back in time.
-function doubledOff(out, bases, rng) {
+function doubledOff(out, bases, rng, go) {
   if (out.how !== 'Line out') return out;
-  let best = null; for (const b of [1, 2, 3]) if (bases[b - 1]) { const t = 0.5 + dist2(out.at, BASES[b]) / 36; if (!best || t < best.t) best = { b, t }; }
-  if (best.t > 0.5 + rng() * 0.6) return out;
+  let best = null; for (const b of [1, 2, 3]) if (bases[b - 1] && (!go || b === go)) { const t = 0.5 + dist2(out.at, BASES[b]) / 36; if (!best || t < best.t) best = { b, t }; }
+  if (best.t > 0.5 + rng() * 0.6 + (go ? 0.9 : 0)) return out; // somebody who was stealing is a long way from his base
   const cover = best.b === 1 ? 2 : best.b === 3 ? 5 : out.who === 3 ? 4 : 3, own = cover === out.who;
   return { ...out, result: 'DP', how: 'Double play', throwTo: best.b, arrive: out.time + best.t, off: best.b, cover, self: own };
 }
 // A fly ball caught in the outfield: each runner weighs his own legs against the throw. The throw goes after the lead runner who tries.
-function tagUp(out, bases, legs, rng) {
+function tagUp(out, bases, legs, rng, go) {
   const tags = {}, gather = Math.max(0, Math.hypot(out.at[0], out.at[2]) - 72) * 0.045; let lead = 0, arrive = 0, thrown = 0; // going back on a deep one, he has to stop and turn before he can throw
   for (const b of [3, 2, 1]) {
-    if (!bases[b - 1] || (b < 3 && bases[b] && !tags[b + 1])) continue; // nobody passes the runner ahead
+    if (!bases[b - 1] || b === go || (b < 3 && bases[b] && !tags[b + 1])) continue; // nobody passes the runner ahead
     const D = dist2(out.at, BASES[(b + 1) % 4]), throwIn = 0.85 + gather + D / 33 + (D > 60 ? 0.35 : 0), run = legTime(legs[b - 1]) + 0.1, spare = throwIn - run;
     if (spare < (lead ? -0.35 : 0.05)) continue; // a runner behind can go while the ball is thrown ahead of him
     tags[b] = run; if (lead) continue; lead = b + 1; arrive = throwIn + (rng() + rng() - 1) * 0.45; if (arrive < run) thrown = b;
@@ -213,7 +226,7 @@ function tagUp(out, bases, legs, rng) {
 }
 
 // Moves runners. Returns { bases, runs, outs, moves:[[from,to]] } (0 = batter/home start, 4 = scored, -1 = out)
-export function advance(play, bases, outs, speed) {
+export function advance(play, bases, outs, speed, go = 0) {
   const nb = [false, false, false], moves = []; let runs = 0;
   const put = (from, to) => { moves.push([from, to]); if (to >= 4) runs++; else if (to > 0) nb[to - 1] = true; };
   if (play.result === 'OUT' || play.result === 'DP') {
@@ -228,10 +241,10 @@ export function advance(play, bases, outs, speed) {
     put(0, safe ? 1 : -1);
     return { bases: nb, runs, outs: outs + add, moves };
   }
-  const n = play.bases, extra = n === 1 && !play.infield && (outs === 2 || speed >= 5 || play.deep > 75) ? 1 : n === 2 && (outs === 2 || speed >= 6) && !play.rule ? 1 : 0;
+  const n = play.bases, far = !play.infield && !play.rule, extra = play.error ? 0 : n === 1 && !play.infield && (outs === 2 || speed >= 5 || play.deep > 75) ? 1 : n === 2 && (outs === 2 || speed >= 6) && !play.rule ? 1 : 0;
   if (bases[2]) put(3, 4);
-  if (bases[1]) put(2, Math.min(4, 2 + n + (n === 1 ? extra : 0)));
-  if (bases[0]) put(1, Math.min(4, 1 + n + (n === 2 ? extra : 0)));
+  if (bases[1]) put(2, Math.min(4, 2 + n + (n === 1 ? (go === 2 && far ? 1 : extra) : 0)));
+  if (bases[0]) put(1, Math.min(4, 1 + n + (go === 1 && far ? 1 : n === 2 ? extra : 0)));
   put(0, n);
   return { bases: nb, runs, outs, moves };
 }
