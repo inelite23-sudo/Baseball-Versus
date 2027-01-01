@@ -260,5 +260,7 @@ p.call{background:var(--ink3);border-left:4px solid var(--gold);padding:10px 14p
 .touch .run{left:calc(10px + var(--sl));top:calc(104px + var(--st));width:150px;padding:7px 8px;gap:5px}.touch .run small{font-size:13px}.touch .run .btn{padding:11px 6px;font-size:16px}
 @media(min-width:1000px) and (max-width:1420px){:root:not(.touch) body:not(.touch) .hint{max-width:calc(100vw - 690px);white-space:normal;text-align:center}}
 @media(orientation:landscape){.touch .run.p{left:auto;right:calc(140px + var(--sr));top:auto;bottom:calc(14px + var(--sb));width:108px}}
-@media(orientation:portrait){.touch .run{top:calc(216px + var(--st))}}
-@media(orientation:portrait){.touch .power.bat{bottom:calc(146px + var(--sb))}}
+/* held upright: a small box in the free corner under Menu, clear of the batter and the strike zone */
+@media(orientation:portrait){.touch .run{left:auto;right:calc(10px + var(--sr));top:calc(54px + var(--st));width:min(128px,calc(100vw - 259px));padding:5px 6px 6px;gap:3px}.touch .run small{line-height:1;text-align:center;text-transform:capitalize}.touch .run small span{display:none}.touch .run .btn{padding:6px 2px;min-height:42px;font-size:14px;line-height:1.05;white-space:normal;text-align:center}}
+@media(orientation:portrait){.touch .power.bat{width:min(150px,calc(100vw - 246px));min-width:84px}.touch .power.bat .h:nth-child(2){display:grid;gap:5px}.touch .power.bat:has(.btn) .h:nth-child(2){display:none}.touch .power.bat .btn{padding:8px 4px;font-size:15px;line-height:1.1;white-space:normal}}
+@media(orientation:portrait){.touch #hud:has(.run:not([hidden])) .role b{font-size:18px}}
