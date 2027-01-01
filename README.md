@@ -29,7 +29,7 @@ Any other host that runs Node 18 or newer also works: start command `node server
 | Hit by a pitch | `F` charges the mound, or take your base |
 | Fight | Left click jabs, right click throws a haymaker, hold `Space` to block |
 | After a homer | `Space` skips the celebration |
-| Signature | `Q` when the meter is full |
+| Use your power-up | `Q` when the bar is full |
 | Menu | `Esc` |
 
 On a phone or tablet the game switches to touch: drag anywhere to aim, then use the Throw, Swing, Power, Jab, Haymaker and Block buttons. It works upright or sideways.

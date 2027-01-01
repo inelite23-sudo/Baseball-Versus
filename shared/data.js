@@ -315,8 +315,12 @@ export function cleanProfile(p, points) {
   const d = DEFAULT_PROFILE, you = { name: cleanName(p?.name, d.name), look: cleanLook(p?.look || {}, d.look), pitcher: cleanPitcher(p?.pitcher, d.pitcher, pt.pitcher), hitter: cleanHitter(p?.hitter, d.hitter, pt.hitter) }; if (points && p?.club) you.club = cleanName(p.club, 'Club');
   const spot = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v)) || 0)), t = p?.team, crew = (list, n, make) => Array.from({ length: n }, (_, i) => make(Array.isArray(list) ? list[i] : null, i));
   you.team = { bats: crew(t?.bats, LINEUP - 1, (m, i) => cleanMate(m, i, you, 'hitter', pt.mates)), arms: crew(t?.arms, BULLPEN - 1, (m, i) => cleanMate(m, i, you, 'pitcher', pt.mates)), bat: spot(t?.bat, LINEUP - 1), arm: spot(t?.arm, BULLPEN - 1) };
-  return you;
+  you.power = cleanPower(p?.power); return you;
 }
+// The power-ups you chose for your whole team, by archetype key. null: every player uses the one that comes with their type.
+export const cleanPower = (w) => ({ hitter: typeof w?.hitter === 'string' && Object.hasOwn(HITTER_TYPES, w.hitter) ? w.hitter : null, pitcher: typeof w?.pitcher === 'string' && Object.hasOwn(PITCHER_TYPES, w.pitcher) ? w.pitcher : null });
+export const powerKey = (profile, man, part) => profile.power?.[part] || man[part].type;
+export const powerOf = (profile, man, part) => (part === 'hitter' ? HITTER_TYPES : PITCHER_TYPES)[powerKey(profile, man, part)].sig;
 
 // ---- the rest of the team ----
 // You are the captain. Eight teammates bat with you and three more pitchers wait in the bullpen. team.bat and team.arm are your own places in the two orders.

@@ -1,5 +1,5 @@
 import { WEATHER, BALLS, TIMES, CROWDS, FILLS, DEFAULT_SETTINGS, cleanPark, parkFor } from '../shared/parks.js';
-import { roster, MAPS, TEMPOS, INNINGS, SERIES, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, styleMods, cleanProfile, facing, LINEUP, BULLPEN } from '../shared/data.js';
+import { roster, MAPS, TEMPOS, INNINGS, SERIES, PITCHES, focusMods, PITCHER_TYPES, HITTER_TYPES, BUILDS, statsFor, styleMods, cleanProfile, cleanPower, powerKey, facing, LINEUP, BULLPEN } from '../shared/data.js';
 import { hitterMods, pitcherMods, situation } from '../shared/traits.js';
 import { Brawl } from './brawl.js';
 import { buildPitch, resolveSwing, simulateHit, resolvePlay, advance, walk, isStrike, isPainted, homeToFirst, WINDUP } from '../shared/physics.js';
@@ -110,6 +110,9 @@ export class Room {
       case 'arm':
         if (g && !g.armed[i] && g.energy[i] >= 100 && this.phase === 'await') { g.armed[i] = true; this.all({ type: 'armed', seat: i }); }
         break;
+      case 'power': // choose another power-up during a game, until it is armed
+        if (g && !g.over && !g.armed[i]) { s.profile.power = cleanPower(m.power); this.all({ type: 'power', seat: i, power: s.profile.power }); }
+        break;
       case 'sub': this.bringIn(i, m.arm); break;
       case 'claim': { const o = this.seats[1 - i]; if (o?.gone && g && !g.over && performance.now() - o.goneAt >= this.claim) { this.cancel(o.gone); o.gone = null; o.quit(); } break; }
       case 'pitch': if (this.phase === 'await' && i === g.pitcher) this.throwPitch(m); break;
@@ -171,8 +174,8 @@ export class Room {
     const type = pp.pitcher.pitches.includes(m.pitch) ? m.pitch : pp.pitcher.pitches[0];
     this.cancel(this.clock);
     const T = TEMPOS[this.settings.tempo], inSide = hh.look.bats === 'L' ? 1 : -1, stats = statsFor(PITCHER_TYPES, pp.pitcher, pp.look.build);
-    g.sigP = g.armed[g.pitcher] ? pp.pitcher.type : null;
-    g.sigH = g.armed[bat] ? hh.hitter.type : null;
+    g.sigP = g.armed[g.pitcher] ? powerKey(p.profile, pp, 'pitcher') : null;
+    g.sigH = g.armed[bat] ? powerKey(h.profile, hh, 'hitter') : null;
     for (const i of [0, 1]) if (g.armed[i]) { g.armed[i] = false; g.energy[i] = 0; }
     const x = num(m.x, -1, 1, 0), y = num(m.y, 0.15, 1.7, 0.85), charge = num(m.charge, 0.1, 1, 0.5);
     const ctx = { ...situation(g, men, this.settings.innings), type, aimX: x, aimY: y, aimIn: x * inSide };
