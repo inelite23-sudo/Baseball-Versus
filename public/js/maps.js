@@ -1,7 +1,8 @@
-// The ballpark itself and six other worlds; scenery.js has the rest. Everything is generated in code: no image or model files.
+// The ballpark itself and six other worlds; scenery.js and places.js have the rest. Everything is generated in code: no image or model files.
 import * as THREE from 'three';
 import { FILLS, parkFor, PATTERNS } from '/shared/parks.js';
 import { SCENES, addWeather } from './scenery.js';
+import { PLACES } from './places.js';
 import { fenceAt, BASES, wallDist as loopRadius } from '/shared/physics.js';
 import { CROWD, petMaterial } from './pets.js';
 
@@ -400,7 +401,7 @@ const WORLDS = {
 const shade = (h, k) => '#' + C(h).multiplyScalar(k).getHexString();
 // s: a match's settings (map, custom, time, weather). boom: called when lightning strikes
 export function buildMap(s, boom) {
-  const map = parkFor(s), id = map.scene, W = WORLDS[id] || SCENES[id], c = map.custom, scene = new THREE.Scene(), tick = [], time = map.real || c ? s.time || 'day' : 'day'; seed = 7 + id.length * 131;
+  const map = parkFor(s), id = map.scene, W = WORLDS[id] || SCENES[id] || PLACES[id], c = map.custom, scene = new THREE.Scene(), tick = [], time = map.real || c ? s.time || 'day' : 'day'; seed = 7 + id.length * 131;
   const th = c ? { ...W.th, grass: [c.grass, shade(c.grass, 0.72)], dirt: [c.dirt, shade(c.dirt, 0.78)], pattern: PATTERNS[c.pattern].id, wall: c.paint, trim: c.trim, trimPower: W.th.trimPower ?? 1.5, stand: shade(c.paint, 1.25), decks: { small: 0, classic: 1, grand: 2 }[c.stands], fanLights: [c.trim, '#ffffff'] } : { ...W.th };
   th.crowd = Object.hasOwn(CROWD, s.crowd ?? '') ? s.crowd : c?.crowd || 'both'; th.fill = (FILLS[s.fill] || FILLS.normal).k;
   scene.background = C('#020208'); W.build(scene, map, tick, { time });

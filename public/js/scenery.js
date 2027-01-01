@@ -2,15 +2,15 @@
 import * as THREE from 'three';
 import { C, TAU, rr, rnd, shader, sky, animate, drift, terrain, lights, planet, rocks, ringArea, vnoise, underside, loopRadius } from './maps.js';
 
-const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o }), mesh = (g, m, x = 0, y = 0, z = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); return q; };
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n);
-const polar = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r]; // a = 0 is centre field
+export const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o }), mesh = (g, m, x = 0, y = 0, z = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); return q; };
+export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n);
+export const polar = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r]; // a = 0 is centre field
 // many copies of one shape: list of [x, y, z, sx, sy, sz, ry, colour]
-function many(s, geo, mat, list) {
+export function many(s, geo, mat, list) {
   const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, a = 1, b = a, c = a, ry = 0, col], i) => { o.position.set(x, y, z); o.scale.set(a, b, c); o.rotation.y = ry; o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (col) m.setColorAt(i, C(col)); }); m.frustumCulled = false; s.add(m); return m;
 }
 // brick or concrete with rows of windows that light up after dark
-function facade({ lit = 0, brick = 0, glow = '#ffd9a0', step = [3.4, 4] }) {
+export function facade({ lit = 0, brick = 0, glow = '#ffd9a0', step = [3.4, 4] }) {
   const m = std(C('#ffffff').multiplyScalar(1 - lit * 0.62), { roughness: 0.85 });
   m.onBeforeCompile = (q) => {
     q.uniforms.lit = { value: lit }; q.uniforms.gw = { value: C(glow) };
@@ -25,7 +25,7 @@ function facade({ lit = 0, brick = 0, glow = '#ffd9a0', step = [3.4, 4] }) {
   return m;
 }
 const HAZE = { day: '#b4cfe0', sunset: '#d08a68', night: '#0c1426' };
-function earth(s, tick, time, { haze = 0.0011, sun = [-0.55, 0.5, 0.45], cover = 0.5, tint } = {}) {
+export function earth(s, tick, time, { haze = 0.0011, sun = [-0.55, 0.5, 0.45], cover = 0.5, tint } = {}) {
   s.fog = new THREE.FogExp2(tint?.[time] || HAZE[time], haze);
   const cl = `vec3 q=vec3(d.xz/(max(d.y,0.)+.16)*1.25,t*.006);float n=fbm(q+fbm(q*2.1)*.7);float cl=smoothstep(${(0.62 - cover * 0.22).toFixed(3)},${(0.92 - cover * 0.22).toFixed(3)},n)*smoothstep(.01,.13,d.y);`;
   const frag = {
@@ -44,7 +44,7 @@ function trees(s, list, time, pine) { // [x, y, z, height]
   else for (const [dx, k, w] of [[0, 0.66, 0.34], [0.2, 0.52, 0.25], [-0.2, 0.55, 0.24]]) many(s, new THREE.IcosahedronGeometry(1, 1), leaf, list.map(([x, y, z, h], i) => [x + dx * h, y + h * k, z + dx * h * (i % 2 ? 0.7 : -0.7), h * w, h * w * 0.85, h * w, i, g[i % 3]]));
 }
 const plain = (s, map, color, h = () => 0, r = 1500, inner) => terrain(s, map, std(color, { roughness: 1 }), h, r, inner);
-const night = (t, a, b = 0) => (t === 'night' ? a : b);
+export const night = (t, a, b = 0) => (t === 'night' ? a : b);
 
 export const SCENES = {
   oldmill: {

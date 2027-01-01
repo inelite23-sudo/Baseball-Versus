@@ -167,6 +167,11 @@ export const MAPS = {
   cornfield: { name: 'Cornstalk Field', place: 'Farm country', real: true, g: 9.8, drag: 0.0038, fence: 112, wall: 1.5, legs: 1.05, brk: 1, wind: [0, 0], trait: 'A diamond cut out of the corn. Low fence and fair for everyone.' },
   redmesa: { name: 'Red Mesa Field', place: 'High desert', real: true, g: 9.8, drag: 0.0026, fence: 123, wall: 3, legs: 1.05, brk: 0.92, wind: [0, 0], trait: 'Thin desert air. The ball flies, so the fences are deep.' },
   summit: { name: 'Summit Park', place: 'Pine mountains', real: true, g: 9.8, drag: 0.003, fence: 119, wall: 3.5, legs: 0.98, brk: 0.95, wind: [0.7, 0], trait: 'Mountain air helps the hitters. A breeze drifts toward right field.' },
+  rooftop: { fresh: true, name: 'Skyline Roof', place: 'Fifty floors above downtown', real: true, g: 9.8, drag: 0.0034, fence: 109, wall: 5, legs: 1.05, brk: 1, wind: [0.9, 0], trait: 'On top of a skyscraper. Wind between the towers pushes fly balls toward right field.' },
+  cruise: { fresh: true, name: 'The Lido Deck', place: 'A cruise ship at sea', real: true, g: 9.8, drag: 0.0034, fence: 106, wall: 3, legs: 1.02, brk: 1.04, wind: [0, 0.9], trait: 'The ship is under way, so the wind blows in from the bow. The fences are short to make up for it.' },
+  peak: { fresh: true, name: 'Cloudtop Peak', place: 'The top of the world', real: true, g: 9.8, drag: 0.0025, fence: 123, wall: 3, legs: 1, brk: 0.9, wind: [-0.8, 0], trait: 'The thinnest air there is. The ball flies and breaking pitches stay flat, so the fences are far away.' },
+  cavern: { fresh: true, name: 'Echo Cavern', place: 'Deep underground', g: 9.8, drag: 0.0041, fence: 106, wall: 4, legs: 1, brk: 1.08, wind: [0, 0], trait: 'Still, damp air underground. No wind at all, and pitches bite a little harder.' },
+  reef: { fresh: true, name: 'Coral Bowl', place: 'The bottom of the ocean', g: 8.4, drag: 0.0062, fence: 101, wall: 3, legs: 0.94, brk: 1.2, wind: [0, 0], trait: 'Warm, clear water. Fly balls slow down, pitches curve more, and the fences are close.' },
 };
 
 // Body builds change the silhouette and nudge the numbers. girth: [torso, limbs, belly] in metres. brawl: punch strength.
