@@ -88,11 +88,18 @@ export function resolveSwing({ pitch, t, x, y, power, stats, bats, sig, ease = {
 
 export const fenceAt = (map, phi) => map.fence * (0.86 + 0.14 * Math.cos(2 * phi)) * (1 + (map.skew || 0) * Math.sin(phi)); // phi in radians, negative toward left field. skew above 0 shortens left and deepens right
 
+// How far the wall is in any direction. Past the foul lines it curves in toward the backstop. The stands are drawn along this same line.
+const LINE = Math.PI / 4, BAG = 27.43;
+export function wallDist(map, th) {
+  const a = Math.abs(th); if (a <= LINE) return fenceAt(map, th);
+  const s = Math.min(1, (a - LINE) / (Math.PI * 0.42)), k = s * s * (3 - 2 * s); return fenceAt(map, LINE * Math.sign(th)) * (1 - k) + 17 * k;
+}
+// foul: it first came down outside the lines, left the field out there, or was outside them when it stopped or passed first or third.
 export function simulateHit(hit, map) {
   const DT = 1 / 60, la = (hit.la * Math.PI) / 180, ph = (hit.phi * Math.PI) / 180;
   let [x, y, z] = [0, 0.95, 0];
   let vx = hit.ev * Math.cos(la) * Math.sin(ph), vy = hit.ev * Math.sin(la), vz = -hit.ev * Math.cos(la) * Math.cos(ph);
-  const pts = [[x, y, z]]; let bounceAt = -1, hr = false, over = false, wallAt = -1;
+  const pts = [[x, y, z]]; let bounceAt = -1, hr = false, over = false, wallAt = -1, foul = null;
   for (let i = 1; i < 60 * 14; i++) {
     const v = Math.hypot(vx, vy, vz), air = y > 0.06 || Math.abs(vy) > 0.1; // still falling counts as in the air, so touching down is always noticed as a bounce
     if (air) {
@@ -110,19 +117,22 @@ export function simulateHit(hit, map) {
       vy = -vy * 0.42; if (vy < 0.9) vy = 0; vx *= 0.8; vz *= 0.8;
     }
     const d = Math.hypot(x, z), a = Math.atan2(x, -z);
-    if (!over && Math.abs(a) <= Math.PI / 4 + 0.02 && d >= fenceAt(map, a)) {
-      if (y > map.wall) { over = true; hr = bounceAt < 0; wallAt = i; }
+    const out = Math.abs(a) > LINE + 0.1 / Math.max(1, d); // the line itself is fair
+    if (foul === null && bounceAt >= 0 && (out && bounceAt === i || d >= BAG)) foul = out;
+    if (!over && d >= wallDist(map, a)) {
+      if (y > map.wall) { over = true; foul ??= out; hr = bounceAt < 0 && !foul; wallAt = i; }
       else {
         const nx = x / d, nz = z / d, vn = vx * nx + vz * nz;
         if (vn > 0) { vx -= 1.4 * vn * nx; vz -= 1.4 * vn * nz; if (wallAt < 0) wallAt = i; }
-        const f = fenceAt(map, a) - 0.05; x = nx * f; z = nz * f;
+        const f = wallDist(map, a) - 0.05; x = nx * f; z = nz * f;
       }
     }
     pts.push([x, y, z]);
     if (over && y <= 0.06) break;
     if (!air && Math.hypot(vx, vz) < 0.05) break;
   }
-  return { pts, DT, bounceAt, hr, over, wallAt };
+  const e = pts[pts.length - 1]; foul ??= Math.abs(Math.atan2(e[0], -e[2])) > LINE;
+  return { pts, DT, bounceAt, hr, over, wallAt, foul };
 }
 
 // ---------- fielding ----------
@@ -148,12 +158,12 @@ export const ERROR_CHANCE = 0.012; // how often a play that should be an out get
 export const stealer = (bases) => (bases[1] && !bases[2] ? 2 : bases[0] && !bases[1] ? 1 : 0);
 export const PICKOFFS = 2; // throws to a base allowed for each batter
 // His chance of beating the catcher's throw: fast runners and slow pitches help, third base is a shorter throw.
-export const stealOdds = (speed, pitch, from) => clamp(0.7 + (speed - 5) * 0.05 - (pitch.mph - 86) * 0.01 - (from === 2 ? 0.1 : 0) - (pitch.perfect ? 0.05 : 0), 0.2, 0.93);
-export const pickOdds = (speed, going) => (going ? clamp(0.8 - (speed - 5) * 0.03, 0.6, 0.9) : 0.03);
+export const stealOdds = (speed, pitch, from) => clamp(0.52 + (speed - 5) * 0.045 - (pitch.mph - 86) * 0.01 - (from === 2 ? 0.1 : 0) - (pitch.perfect ? 0.05 : 0), 0.1, 0.8);
+export const pickOdds = (speed, going) => (going ? clamp(0.85 - (speed - 5) * 0.03, 0.65, 0.95) : 0.03);
 
 export function resolvePlay(sim, map, speed, warp, bases, outs, rng, legs, go = 0) {
   const play = fieldIt(sim, map, speed, warp, bases, outs, rng, legs, go);
-  if (!play.by || play.bases || rng() >= ERROR_CHANCE) return play;
+  if (!play.by || play.bases || sim.foul || rng() >= ERROR_CHANCE) return play;
   return { result: 'E', how: 'Error', bases: 1, error: true, by: play.by, who: play.who, time: play.time, at: play.at, ground: play.ground, infield: true, arrive: play.time + 2 }; // everyone is safe and moves up one base
 }
 // Decides what happens to a fair ball. go: the base a stealing runner left from, or 0. bases: [first, second, third] booleans. legs: the speed of the runner on each base.
@@ -170,7 +180,8 @@ function fieldIt(sim, map, speed, warp, bases, outs, rng, legs = [5, 5, 5], go =
       if (Math.hypot(p[0] - s.x, p[2] - s.z) <= (flew ? AIR_REACH : 1.05) + run && !(f < 2 && t < 0.7 && !flew && Math.abs(p[0] - s.x) > 1.6)) { who = f; idx = i; break outer; }
     }
   }
-  if (sim.over) return { result: '2B', bases: 2, by: null, time: sim.pts.length * DT, at: pts[pts.length - 1], rule: true };
+  if (sim.foul && (who < 0 || (bounceAt >= 0 && idx >= bounceAt))) return { result: 'F', foul: true, bases: 0, by: null }; // only a catch in the air counts out there
+  if (sim.over && who < 0) return { result: '2B', bases: 2, by: null, time: sim.pts.length * DT, at: pts[pts.length - 1], rule: true };
   if (who < 0) { // nobody reached it before it stopped: closest fielder walks to it
     const p = pts[idx]; let best = 1e9;
     spots.forEach((s, f) => { const a = s.react + Math.hypot(p[0] - s.x, p[2] - s.z) / (s.v * map.legs); if (a < best) { best = a; who = f; } });

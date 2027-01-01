@@ -16,7 +16,7 @@ test('double plays come from the timing: slow runners and slow hitters hit into 
 });
 test('outs, bases and runs always add up', () => {
   for (const outs of [0, 1, 2]) for (let k = 0; k < 8; k++) { const bases = [1, 2, 4].map((b) => !!(k & b));
-    for (const [p, a] of many(700, bases, outs, [3, 6, 9])) { const add = a.outs - outs, on = a.bases.filter(Boolean).length, before = bases.filter(Boolean).length + 1;
+    for (const [p, a] of many(700, bases, outs, [3, 6, 9])) { if (p.foul) continue; const add = a.outs - outs, on = a.bases.filter(Boolean).length, before = bases.filter(Boolean).length + 1;
       if (a.outs >= 3) { assert.equal(a.outs, 3); assert.equal(a.runs, 0); continue; } assert.equal(on + a.runs + add, before, JSON.stringify([p, a])); assert.equal(add, p.bases ? 0 : p.result === 'DP' ? 2 : 1);
       assert.equal(new Set(a.moves.map((m) => m[1]).filter((t) => t > 0 && t < 4)).size, on); assert.equal(a.moves.filter((m) => m[1] < 0).length, add); if (p.relay) assert.ok(p.relay.arrive > p.arrive + 0.8); } }
 });

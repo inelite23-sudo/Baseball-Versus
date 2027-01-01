@@ -232,10 +232,10 @@ export class Room {
       if (!hit.contact) { out.kind = 'miss'; this.gain(P, 11); if (++g.strikes >= 3) strikeOut(); }
       else {
         out.hit = { ev: hit.ev, la: hit.la, phi: hit.phi };
-        if (hit.foul) { out.kind = 'foul'; this.gain(bat, 6); if (g.strikes < 2) g.strikes++; ms = 2300; }
+        const sim = simulateHit(hit, map), play = hit.foul ? null : resolvePlay(sim, map, stats.speed, g.sigH === 'comet', g.bases, g.outs, this.rng, this.legs(bat), go);
+        if (hit.foul || play.foul) { // pulled or pushed foul, or carried foul by the wind
+          out.kind = 'foul'; this.gain(bat, 6); if (g.strikes < 2) g.strikes++; ms = 2300; }
         else {
-          const sim = simulateHit(hit, map);
-          const play = resolvePlay(sim, map, stats.speed, g.sigH === 'comet', g.bases, g.outs, this.rng, this.legs(bat), go);
           const end = play.at, far = Math.hypot(end[0], end[2]);
           out.kind = 'play'; out.play = play; out.ft = Math.round(far * 3.281); out.evMph = Math.round(hit.ev * 2.237);
           const adv = advance(play, g.bases, g.outs, stats.speed, go);

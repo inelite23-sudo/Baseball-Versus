@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { FILLS, parkFor, PATTERNS } from '/shared/parks.js';
 import { SCENES, addWeather } from './scenery.js';
-import { fenceAt, BASES } from '/shared/physics.js';
+import { fenceAt, BASES, wallDist as loopRadius } from '/shared/physics.js';
 import { CROWD, petMaterial } from './pets.js';
 
 export const C = (h) => new THREE.Color(h);
@@ -31,12 +31,7 @@ export function shader(frag, uniforms = {}, opts = {}, vert) {
 }
 
 // ---------- the ballpark itself ----------
-export function loopRadius(map, th) { // wall distance in every direction; th = 0 is centre field
-  const a = Math.abs(th), q = Math.PI / 4;
-  if (a <= q) return fenceAt(map, th);
-  const s = Math.min(1, (a - q) / (Math.PI * 0.42)), k = s * s * (3 - 2 * s);
-  return fenceAt(map, q * Math.sign(th)) * (1 - k) + 17 * k;
-}
+export { loopRadius };
 function ribbon(map, r0, y0, r1, y1, from = -Math.PI, to = Math.PI, n = 180) {
   const pos = [], idx = [], uv = [];
   for (let i = 0; i <= n; i++) {

@@ -52,7 +52,7 @@ export function makeBot(room, speed = 1, profile = botProfile()) {
         if (s.energy[me] >= 100 && Math.random() < 0.5) later(0.4, () => act({ type: 'arm' }));
         const from = stealer(s.bases);
         if (from && pitching && s.throws < PICKOFFS && Math.random() < 0.13) return later(1 + Math.random(), () => act({ type: 'pickoff' }));
-        if (from && !pitching && Math.random() < (room.legs(me)[from - 1] - 2.5) * 0.035) later(0.3 + Math.random() * 0.8, () => act({ type: 'steal', on: true }));
+        if (from && !pitching && Math.random() < (room.legs(me)[from - 1] - 4.5) * 0.04) later(0.3 + Math.random() * 0.8, () => act({ type: 'steal', on: true }));
         if (pitching) later(1.4 + Math.random() * 1.6, () => {
           const men = room.men(), arm = men[me].pitcher;
           const ahead = s.strikes === 2, behind = s.balls >= 2;
